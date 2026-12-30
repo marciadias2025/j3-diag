@@ -49,6 +49,7 @@ body.rm-on{padding-top:40px}
  <button id="rmBannerStop" style="background:#dc2626;color:#fff;border:0" aria-label="Parar modo remoto">Parar</button>
 </div>
 <style>
+.fuelTg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.fuelTg button{min-height:44px;padding:0 14px}.fuelTg button.fon{background:var(--ac);color:#000;border-color:var(--ac);font-weight:700} /* v0.9.7: combustível no momento */
 /* v0.9.6: faixa roxa fina (40 px, uma linha) */
 #rmBanner{position:fixed;left:0;right:0;top:0;z-index:9999;height:40px;background:#5b21b6;color:#fff;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;box-shadow:0 2px 6px #0006;font-size:15px;font-weight:600}
 #rmBannerTxt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -134,7 +135,7 @@ details.adv>section>h2{display:none}
 .kv>span{overflow-wrap:anywhere}
 @media (max-width:480px){.kv{grid-template-columns:minmax(0,1fr)!important;gap:0 12px!important}.kv>b{margin-top:6px}}
 </style>
-<header><div class="wrap"><div><h1>J3 Diag</h1><div class="mut">JAC J3 1.4 VVT · <span class="appver" id="appVer"></span></div></div><span id="st">Desconectado</span></div></header>
+<header><div class="wrap"><div><h1>J3 Diag</h1><div class="mut"><span id="carSub">JAC J3 hatch 1.4 VVT · gasolina+GNV</span> · <span class="appver" id="appVer"></span></div></div><span id="st">Desconectado</span></div></header>
 <div id="onb" class="onb" hidden role="dialog" aria-modal="true" aria-labelledby="onbT">
 <div class="onbBox">
 <div class="onbDots" id="onbDots" aria-hidden="true"></div>
@@ -232,6 +233,7 @@ details.adv>section>h2{display:none}
 <p class="mut">Um botão faz tudo em ordem e só <b>lê</b> (nada é gravado nem apagado na central): confere a conexão, avalia o adaptador, lê os códigos e a prontidão, faz o teste de bateria e partida (se você quiser) e mede 60 segundos de marcha lenta. No fim mostra em verde, amarelo e vermelho o que está bom, o que merece atenção e o que fazer. Faça com o carro parado, freio de mão puxado e <b>ao ar livre ou com a garagem aberta</b> (motor ligado em lugar fechado acumula monóxido de carbono, que não tem cheiro e mata).</p>
 <p class="mut disc">Ferramenta de apoio: não substitui mecânico. Apagar códigos não conserta defeito. Não use o app dirigindo.</p>
 <div class="row"><button class="pri" id="bCk" disabled>Fazer check-up</button><button id="bCkStop" disabled>Cancelar check-up</button></div>
+<div class="fuelTg" id="fuelCkBox" role="group" aria-label="Combustível no momento"><span class="mut">Rodando agora com:</span><button id="fuelCk_gasolina">Gasolina</button><button id="fuelCk_GNV">GNV</button><button id="fuelCk_nao_sei">Não sei</button><span id="fuelCkMsg" class="mut" style="font-size:13px"></span></div>
 <div id="ckMsg" class="mut" style="margin-top:6px"></div>
 <div id="ckSteps"></div>
 <div id="ckAsk"></div>
@@ -253,6 +255,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <h2 style="font-size:20px">Gravar viagem (ao vivo)</h2>
 <p class="mut">Comece a gravar <b>com o carro parado</b>, prenda o celular num suporte e saia rodando. <b>Quem dirige não mexe no celular:</b> o app marca sozinho quedas de tensão, a luz de injeção acendendo e engasgos detectados. O botão <b>Marcar agora</b> é para o passageiro (ou para você depois de parar em local seguro).</p>
 <div class="row"><button class="pri" id="bLog" disabled>Começar a gravar</button><button id="bMark" disabled>Marcar agora</button><span id="logInfo" class="mut"></span></div>
+<div class="fuelTg" id="fuelLogBox" role="group" aria-label="Combustível no momento"><span class="mut">Rodando agora com:</span><button id="fuelLog_gasolina">Gasolina</button><button id="fuelLog_GNV">GNV</button><button id="fuelLog_nao_sei">Não sei</button><span id="fuelLogMsg" class="mut" style="font-size:13px"></span></div>
 <div class="gauges" id="gauges" style="margin-top:12px"></div>
 <canvas id="cv"></canvas>
 <div class="mut" style="font-size:13px">Verde: tensão (10–16 V). Laranja: rotação (0–7000 rpm). Azul: pressão do óleo (0–6 bar). Faixa vermelha embaixo: luz do óleo acesa. Traços vermelhos: eventos.</div>
@@ -454,6 +457,8 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <h2 style="font-size:20px">Prontuário do carro</h2>
 <p class="mut">Tudo o que o app sabe do seu carro num lugar só: identificação, códigos ao longo do tempo, consertos, capturas da caixa-preta, avaliação do adaptador e o último check-up. Bom para levar ao mecânico ou guardar como histórico. Placa e km são opcionais.</p>
 <div class="row"><input id="carPlaca" class="inp" placeholder="Placa (opcional)" autocomplete="off" autocapitalize="characters" maxlength="8" style="width:160px"><input id="carKm" class="inp" inputmode="numeric" placeholder="Km atual (opcional)" maxlength="7" style="width:170px"><button id="bCarSave">Salvar</button><span id="carMsg" class="mut"></span></div>
+<div class="row" style="margin-top:6px" id="carPerfil"><label class="mut">Carroceria <select id="carCorp" class="inp"><option value="hatch">hatch</option><option value="turin">Turin (sedã)</option></select></label><label class="mut">Combustível <select id="carComb" class="inp"><option value="gasolina">só gasolina</option><option value="gasolina_gnv">gasolina + kit GNV</option><option value="flex">flex (gasolina/etanol)</option></select></label><label class="mut" style="flex:1;min-width:220px">Motor <input id="carMotor" class="inp" maxlength="60" style="width:100%" placeholder="ex.: 1.4 16V VVT HFC4EB1.3D"></label></div>
+<p class="mut" id="carPerfilNote" style="margin:4px 0 0">Perfil já preenchido com o seu carro: J3 hatch, motor 1.4 16V VVT (HFC4EB1.3D, 1.332 cm³, 108 cv), <b>só gasolina</b> (não é flex; o 1.5 Jet Flex é outro motor) com kit GNV. Óleo pelo manual: SAE 15W40, API SL ou superior, 4,0 L. Mude aqui se trocar de carro.</p>
 <label class="mut" style="display:block;margin-top:6px"><input type="checkbox" id="prShow"> Mostrar placa e chassi completos (na tela e nos relatórios)</label>
 <div id="prBox" style="margin-top:8px"></div>
 <div class="row" style="margin-top:8px"><button class="pri cld" id="bCldPr">Enviar para o Claude</button><button class="pri" id="bPrint">Gerar relatório para imprimir/PDF</button><button id="bPrUpd">Atualizar prontuário</button></div>
@@ -549,6 +554,10 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <section class="card mut" id="interpSec" style="font-size:14px">
 <h2 style="font-size:20px">Como interpretar no J3</h2>
 <b>Como interpretar no J3.</b> P0300–P0304: falha de combustão (veja bobina, vela e cabo do cilindro indicado). P0351–P0354: circuito de bobina. P0201–P0204: bico injetor. P0010/P0011/P0016: VVT e corrente. P0335/P0340: sensores de rotação e fase. Tensão abaixo de 13,2 V com motor ligado ou quedas bruscas: alternador, bateria ou massa (cabo terra motor–carroceria). A luz do óleo normalmente vem de um interruptor ligado ao painel, não aparece como código.
+<p><b>Marcador de temperatura do painel parado no C</b> enquanto o app mostra o motor entre 80 e 100 °C: a central está lendo o motor quente e normal, então o defeito é do <b>marcador ou do sensor (cebolão) do painel</b>, não superaquecimento. Mesmo assim, até consertar, acompanhe a temperatura pelo app e confira o nível do líquido com o motor frio.</p>
+<p><b>Portas travando e destravando sozinhas</b>, ainda mais com vários códigos elétricos ao mesmo tempo: comece pelo simples. 1) Terminais da bateria limpos e apertados. 2) Cabos de massa (motor–carroceria e bateria–carroceria). 3) Fiação de alarme instalado depois e do kit GNV (emendas, fios desencapados, fusíveis improvisados). 4) Interruptores das portas e da fechadura (umidade, mau contato). 5) Só por último o módulo da carroceria (BCM).</p>
+<p><b>Luz vermelha em forma de chave/ferramenta acesa com o motor ligado:</b> pela lista do manual provavelmente é a de verificação do motor (não confirmado: confira o desenho no manual do seu carro). Leia os códigos no app.</p>
+<p><b>Kit GNV:</b> na tela de gravação e no check-up, marque com que combustível o carro está rodando. Falha de combustão só no GNV aponta para o kit e para a ignição (velas, cabos, bobinas); os valores que o app sugere para o GNV são genéricos: confirme com o instalador.</p>
 </section>
 </details>
 <details class="adv" id="adv_terms"><summary>Termos de uso</summary>
@@ -1091,7 +1100,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     function appState() {
       return {
         connected: !!safe(() => hooks.connected()), proto: safe(() => hooks.proto()) || null, kline: !!safe(() => hooks.kline()),
-        recording: !!safe(() => hooks.isLogging()), busy: safe(() => hooks.busy()) || null, rows: (safe(() => hooks.rows()) || []).length,
+        recording: !!safe(() => hooks.isLogging()), fuel: safe(() => hooks.fuel()) || null, busy: safe(() => hooks.busy()) || null, rows: (safe(() => hooks.rows()) || []).length,
         remote_on: S.on, remote_left_s: S.on ? Math.max(0, Math.round((S.until - now()) / 1000)) : 0,
       };
     }
@@ -1160,7 +1169,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 
 </script>
 <script>
-const APP_VER='v0.9.6-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.7-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -2021,13 +2030,16 @@ function assist(r){
  if(rpm!=null&&spd!=null){
   const idle=spd===0&&(thr==null||thr<8)&&rpm<1300&&rpm>450;
   if(idle){for(let i=rows.length-1;i>=0&&iw.length<16;i--){const q=rows[i];if(q['0D']===0&&q['0C']!=null&&q['0C']<1300&&q['0C']>450)iw.push(q['0C']);else break}
-   if(iw.length>=14){const s=rsd(detr(iw.slice(0,10)));flag('rough',s>55,'w','Marcha lenta irregular (variação ±'+Math.round(s)+' rpm)','Oscilação grande em marcha lenta é sinal típico de falha de combustão, vela, bobina ou entrada de ar.','Ler códigos P0300–P0304 e as falhas por cilindro (seção 6). '+misfireTodo(),r)}}
+   if(iw.length>=14){const s=rsd(detr(iw.slice(0,10)));flag('rough',s>55,'w','Marcha lenta irregular (variação ±'+Math.round(s)+' rpm)','Oscilação grande em marcha lenta é sinal típico de falha de combustão, vela, bobina ou entrada de ar.','Ler códigos P0300–P0304 e as falhas por cilindro (seção 6). '+misfireTodo()+(r.FUEL==='GNV'?' '+GNV_MIS:''),r)}}
   const p=rows[rows.length-2],q=rows[rows.length-3],okr=x=>x&&x['0C']!=null&&x['0D']!=null&&x['0D']>25;
   if(spd>25&&okr(p)&&okr(q)){const ra=q['0C']/q['0D'],rb=rpm/spd,th=[thr,p['11'],q['11']];
    const sameGear=Math.abs(ra-rb)/ra<0.08,steady=thr==null||(th.every(x=>x!=null)&&Math.max(...th)-Math.min(...th)<5);
    if(sameGear&&steady&&Math.min(q['0C'],rpm)-p['0C']>180&&!dipTimes.includes(p.t))dipTimes.push(p.t)}
   dipTimes=dipTimes.filter(t=>r.t-t<60000);
-  flag('dips',dipTimes.length>=3,'w','Engasgos detectados ('+dipTimes.length+' no último minuto)','A rotação caiu de repente sem você mexer no acelerador, com o carro em velocidade constante. Padrão de falha de combustão sob carga.',misfireTodo(),r)}
+  flag('dips',dipTimes.length>=3,'w','Engasgos detectados ('+dipTimes.length+' no último minuto)','A rotação caiu de repente sem você mexer no acelerador, com o carro em velocidade constante. Padrão de falha de combustão sob carga.',misfireTodo()+(r.FUEL==='GNV'?' '+GNV_MIS:''),r)}
+ /* 4b. v0.9.7: falha de combustão rodando no GNV (códigos lidos ou pendentes) */
+ {const mc=misCodes([...readNow(),...String(lastDtcSet||'').split(',')]);
+  flag('gnvMis',r.FUEL==='GNV'&&mc.length>0,'w','Falha de combustão rodando no GNV ('+mc.join(', ')+')','Com o carro no GNV, causas do kit entram na lista além das comuns (vela, bobina, bico).',GNV_MIS,r,!mc.length)}
  /* 5. óleo comparado ao normal aprendido */
  const B=AS.base;
  if(r.P!=null&&rpm!=null&&ect!=null&&ect>=80){
@@ -2067,7 +2079,7 @@ async function loop(){
  if(looping)return;looping=true;try{
  let n=0;
  while(logging&&(T||oilOn())){
-  const r={t:Date.now()};
+  const r={t:Date.now()};try{r.FUEL=fuelNow()}catch(e){} /* v0.9.7: combustível no momento */
   if(!T||obdInit){await new Promise(s=>setTimeout(s,250))}else{
   let okAny=false;
   const slowK=PACE.slow&&kline(),list=slowK?slowList(n):active; /* erros na linha K: menos PIDs por ciclo */
@@ -2128,6 +2140,40 @@ function lsFail(){if(lsFailShown)return;lsFailShown=true;try{$('lsWarn').hidden=
 const lsPut=(k,str,quiet)=>{try{localStorage.setItem(k,str);return true}catch(e){if(!quiet)lsFail();return false}}; /* quiet: quem chama trata a cota cheia (ex.: descarta a viagem mais velha) */
 const lsSet=(k,v)=>{let str;try{str=JSON.stringify(v)}catch(e){return false}return lsPut(k,str)};
 const fmtD=t=>{try{return new Date(t).toLocaleDateString('pt-BR')}catch(e){return String(t)}};
+/* ---------- Prontuário do carro: perfil e combustível (v0.9.7: carregado cedo, a Análise de padrão já usa ao abrir) ---------- */
+const CAR_KEY='j3diag_car_v1';
+/* v0.9.7: perfil do veículo (o dono confirmou: J3 hatch 2013/14, 1.4 16V VVT HFC4EB1.3D, só gasolina + kit GNV; óleo pelo manual 15W40 API SL+, 4,0 L) */
+const CAR_DEF={corp:'hatch',comb:'gasolina_gnv',motor:'1.4 16V VVT HFC4EB1.3D (1.332 cm³, 108 cv)',oleo:'SAE 15W40, API SL ou superior, 4,0 L (manual do proprietário)'};
+const CORP_N={hatch:'hatch',turin:'Turin (sedã)'},COMB_N={gasolina:'só gasolina',gasolina_gnv:'gasolina + kit GNV',flex:'flex (gasolina/etanol)'},COMB_S={gasolina:'gasolina',gasolina_gnv:'gasolina+GNV',flex:'flex'};
+function carProf(o,c){c.corp=CORP_N[o&&o.corp]?o.corp:CAR_DEF.corp;c.comb=COMB_N[o&&o.comb]?o.comb:CAR_DEF.comb;
+ const m=o&&typeof o.motor==='string'?o.motor.replace(/[<>\n\r]/g,'').trim().slice(0,60):'';c.motor=m||CAR_DEF.motor;c.oleo=CAR_DEF.oleo;return c}
+function carLoad(){const o=lsGet(CAR_KEY,null),c=carProf(null,{placa:'',km:'',kmT:null,vin:'',vinT:null});if(!o||typeof o!=='object'||Array.isArray(o))return c;carProf(o,c);
+ const p=String(o.placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8),k=String(o.km||'').replace(/\D/g,'').slice(0,7),v=String(o.vin||'').toUpperCase();
+ c.placa=p;c.km=k;c.kmT=Number.isFinite(+o.kmT)?+o.kmT:null;if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)){c.vin=v;c.vinT=Number.isFinite(+o.vinT)?+o.vinT:null}return c}
+let CAR=carLoad();
+const carSave=()=>lsSet(CAR_KEY,{v:1,...CAR});
+const isFlex=()=>CAR.comb==='flex',hasGnv=()=>CAR.comb==='gasolina_gnv';
+function carMotorS(){const m=String(CAR.motor||''),n=m.match(/\d[.,]\d/);return(n?n[0].replace(',','.'):'1.4')+(/VVT/i.test(m)||!n?' VVT':'')}
+function carModel(){return'JAC J3 '+(CAR.corp==='turin'?'Turin':'hatch')+' '+carMotorS()+' · '+COMB_S[CAR.comb]}
+function carPaint(){try{$('carSub').textContent=carModel()}catch(e){}try{$('carCorp').value=CAR.corp;$('carComb').value=CAR.comb;$('carMotor').value=CAR.motor}catch(e){}
+ try{for(const e of document.querySelectorAll?.('.soFlex')||[])e.hidden=!isFlex()}catch(e){} /* textos só de flex/etanol ficam escondidos se o carro não é flex */
+ try{fuelPaint()}catch(e){}}
+function carProfSave(){const c=String($('carCorp').value||''),b=String($('carComb').value||''),m=String($('carMotor').value||'').replace(/[<>\n\r]/g,'').trim().slice(0,60);
+ if(CORP_N[c])CAR.corp=c;if(COMB_N[b])CAR.comb=b;CAR.motor=m||CAR_DEF.motor;carSave();carPaint();try{renderPr()}catch(e){}}
+try{$('carCorp').onchange=$('carComb').onchange=()=>{carProfSave();$('carMsg').textContent='Perfil salvo neste celular.'}}catch(e){}
+/* combustível no momento (só aparece com kit GNV): guardado por leitura (FUEL), no check-up e no pacote */
+const FUEL_KEY='j3diag_fuel_v1',FUEL_OPT=['gasolina','GNV','nao_sei'],FUEL_N={gasolina:'gasolina',GNV:'GNV',nao_sei:'não sei',flex:'flex (gasolina/etanol)'};
+let FUEL_SEL=(()=>{const o=lsGet(FUEL_KEY,null);return o&&FUEL_OPT.includes(o.f)?o.f:'nao_sei'})();
+function fuelNow(){return CAR.comb==='gasolina'?'gasolina':CAR.comb==='flex'?'flex':FUEL_SEL}
+function fuelPaint(){const f=fuelNow();for(const p of['Log','Ck']){try{$('fuel'+p+'Box').hidden=!hasGnv();for(const o of FUEL_OPT)$('fuel'+p+'_'+o).className=f===o?'fon':'';
+  $('fuel'+p+'Msg').textContent=f==='nao_sei'?'(toque para marcar)':''}catch(e){}}}
+function fuelSet(f){if(!FUEL_OPT.includes(f)||!hasGnv())return false;const was=FUEL_SEL;FUEL_SEL=f;lsSet(FUEL_KEY,{v:1,f,t:Date.now()});fuelPaint();
+ if(was!==f&&typeof logging!=='undefined'&&logging)try{addEvent('Combustível agora: '+FUEL_N[f],rows[rows.length-1])}catch(e){}return true}
+for(const p of['Log','Ck'])for(const o of FUEL_OPT)try{$('fuel'+p+'_'+o).onclick=()=>fuelSet(o)}catch(e){}
+function fuelCount(R){const n={};for(const r of R||[])if(r&&r.FUEL)n[r.FUEL]=(n[r.FUEL]||0)+1;return n}
+const fuelCountTxt=n=>Object.entries(n).map(([k,v])=>(FUEL_N[k]||k)+' '+v).join(', ');
+const GNV_MIS='Rodando no GNV, confira também (valores genéricos, confirmar com o instalador do kit): 1) velas: no GNV costuma-se usar folga menor, por volta de 0,7–0,8 mm (genérico, confirmar com o instalador); 2) cabos de vela e bobinas: o GNV pede faísca mais forte e denuncia cabo ou bobina fraca antes da gasolina; 3) emulador dos bicos (conector e funcionamento); 4) variador de avanço, se o kit tiver; 5) pressão e regulagem do redutor; 6) vazamento no kit. Teste simples: a falha some rodando na gasolina? Então aponta para o kit ou para a ignição. Sentiu cheiro de gás: desligue o motor, não mexa no kit e chame o instalador.';
+const misCodes=a=>[...new Set((a||[]).filter(c=>/^P030[0-4]$/.test(c)))];
 const VD=0.001332; /* cilindrada do J3 1.4 em m³ */
 
 /* --- respostas em vários quadros: CAN ISO-TP (014 / 0:... / 1:...) e linhas simples (linha K) --- */
@@ -2497,6 +2543,7 @@ function dtcPattern(codes,ctx={}){
  const M=ctx.meta||{},wh=c=>(M[c]&&WH_W[M[c].when]?M[c].when:'atual'),ret=c=>M[c]&&M[c].ret>0?M[c].ret:0;
  const together=cs=>cs.every(c=>wh(c)==='atual'),wgt=cs=>cs.reduce((a,c)=>a+WH_W[wh(c)],0)/Math.max(1,cs.length),retB=cs=>cs.filter(ret).length*15;
  const R={codes:C,when:Object.fromEntries(C.map(c=>[c,wh(c)])),returned:[],main:[],effects:[],isolated:[],notes:[]};if(!C.length)return R;
+ if(ctx.fuel==='GNV'&&misCodes(C).length)R.notes.push('GNV ('+misCodes(C).join(', ')+'): '+GNV_MIS); /* v0.9.7 */
  const pn=ctx.partsNew||{},vRun=ctx.vRun!=null?ctx.vRun:null,ev=ctx.ev||{reboots:0,losses:0,drops:0};
  /* 1. referência de 5 V / terra de sensores */
  const refC=C.filter(c=>{const r=refInfo(c);return r&&['circ','baixo'].includes(r.k)}),refS=[...new Set(refC.map(c=>refInfo(c).s))];
@@ -2588,7 +2635,7 @@ function dtcClearMark(){if(demo)return;DH.clears.push(new Date().toISOString());
 function parseUserCodes(txt){const ok=[],bad=[];for(const t of String(txt||'').toUpperCase().split(/[\s,;]+/).filter(Boolean).slice(0,60)){if(DTC_RE.test(t)){if(!ok.includes(t))ok.push(t)}else bad.push(t)}return{ok,bad}}
 let PU={codes:[],when:{},label:'',v:null},sessId='s0'; /* códigos digitados/exemplo: when[c] = 'agora' | 'historico' */
 function patCtx(){const V=rows.filter(r=>r.V!=null&&(r['0C']||0)>500).map(r=>r.V);
- return{vRun:V.length>=5?med(V):PU.v,partsNew:partsNew(),meta:patMeta(),
+ return{vRun:V.length>=5?med(V):PU.v,partsNew:partsNew(),meta:patMeta(),fuel:fuelNow(),
   ev:{reboots:H.reboots.length,losses:H.losses.length,drops:events.filter(e=>/^Queda de tensão/.test(e.txt)).length}}}
 const readNow=()=>[...lastDtc.stored,...lastDtc.pending,...lastDtc.perm];
 function patCodes(){const s=[...readNow(),...PU.codes];if(!$('patOnlyNow').checked)s.push(...Object.keys(DH.codes));return[...new Set(s)]}
@@ -2670,8 +2717,8 @@ function report(){
  L.push('Aviso: '+DISC);
  L.push('Eventos:');events.forEach(e=>{L.push(' - '+e.t.toLocaleTimeString('pt-BR')+' '+e.txt+(e.row?' | '+Object.entries(e.row).filter(([k])=>k!=='t').map(([k,v])=>(PIDS[k]?.n||EXTRA[k]||k)+'='+(typeof v==='number'?v.toFixed(1):v)).join(', '):''))});
  return L.join('\n')}
-const EXTRA={V:'Bateria (V)',MIL:'Luz injeção',PEND:'Pendentes',P:'Pressão óleo (bar)',L:'Luz óleo',OV:'Bateria módulo (V)',COMM:'Comunicação OK'};
-function csvKeys(R){return['t','V','MIL','PEND','P','L','OV',...active,...['1F','0F','10'].filter(k=>!active.includes(k)&&R.some(r=>r[k]!=null)),...(R.some(r=>r.COMM===0)?['COMM']:[])]}
+const EXTRA={V:'Bateria (V)',MIL:'Luz injeção',PEND:'Pendentes',P:'Pressão óleo (bar)',L:'Luz óleo',OV:'Bateria módulo (V)',COMM:'Comunicação OK',FUEL:'Combustível'};
+function csvKeys(R){return['t','V','MIL','PEND','P','L','OV',...active,...['1F','0F','10'].filter(k=>!active.includes(k)&&R.some(r=>r[k]!=null)),...(R.some(r=>r.COMM===0)?['COMM']:[]),...(R.some(r=>r.FUEL)?['FUEL']:[])]}
 function csv(){return csvRows(rows)+capCsv()}
 function csvRows(R,pre){const keys=csvKeys(R);return[(pre?pre.h+';':'')+keys.map(k=>k==='t'?'hora':(PIDS[k]?.n||EXTRA[k]||k)).join(';'),...R.map(r=>(pre?pre.v+';':'')+keys.map(k=>k==='t'?new Date(r.t).toLocaleTimeString('pt-BR'):r[k]==null?'':typeof r[k]==='number'?String(+r[k].toFixed(2)).replace('.',','):String(r[k]).replace(/[;\n]/g,' ')).join(';'))].join('\n')}
 async function copy(txt,btn){try{await navigator.clipboard.writeText(txt);const o=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=o,1500)}catch(e){$('con').textContent=txt;btn.textContent='Copie do console'}}
@@ -2784,14 +2831,14 @@ function ckIdle(S){const R=S.map(x=>x.rpm).filter(x=>x!=null),V=S.map(x=>x.v).fi
   out.push({k:'Carga do alternador',lvl:lv,txt:'Mediana '+fmtN(m)+' V com motor ligado (o normal é 13,5 a 14,8 V; adaptador genérico pode errar ±0,3 V).',todo:lv==='ok'?'':m<13.5?'Pode ser alternador fraco, correia patinando ou terra ruim. Confira com multímetro direto na bateria.':'Tensão alta: regulador do alternador. Confira com multímetro na bateria.'})}
  else out.push({k:'Carga do alternador',lvl:'na',txt:'Sem leituras de tensão suficientes.',todo:''});
  if(E.length){const mx=Math.max(...E),lv=mx>110?'ruim':mx>105?'atencao':'ok';
-  out.push({k:'Temperatura do motor',lvl:lv,txt:'Até '+Math.round(mx)+' °C.'+(mx<70?' Motor ainda frio: a marcha lenta fica mais alta até aquecer; para comparar, repita com o motor quente.':''),todo:lv==='ok'?'':'Temperatura alta: confira o nível do líquido de arrefecimento (com o motor frio), a ventoinha e vazamentos. Se passar de 110 °C, desligue o motor.'})}
+  out.push({k:'Temperatura do motor',lvl:lv,txt:'Até '+Math.round(mx)+' °C.'+(mx<70?' Motor ainda frio: a marcha lenta fica mais alta até aquecer; para comparar, repita com o motor quente.':mx>=75&&mx<=105?' Se o marcador do painel fica no C com esta leitura, o defeito é do marcador/sensor do painel, não superaquecimento.':''),todo:lv==='ok'?'':'Temperatura alta: confira o nível do líquido de arrefecimento (com o motor frio), a ventoinha e vazamentos. Se passar de 110 °C, desligue o motor.'})}
  return out}
 async function checkup(){
  if(CK.run)return false;
  const why=!T?'Conecte o adaptador (ou o modo demonstração) primeiro.':logging?'Pare a gravação antes do check-up: os dois usam o adaptador ao mesmo tempo.':bat?'Espere o teste de bateria terminar.':obdInit?'Espere a conexão terminar.':(BUS.ask||BUS.halt)?'Houve alerta de erros de comunicação nesta conexão. Responda o aviso, desconecte e conecte de novo antes do check-up.':!proto?'O carro ainda não respondeu (protocolo não definido). Veja a seção Conectar.':'';
  if(why){ckMsg(why,'warn');return false}
  CK={run:true,cancel:false,wait:null,st:[]};ckBtns();ckMsg('Check-up em andamento. Carro parado, freio de mão puxado.');$('ckOut').innerHTML='';
- const R={t:Date.now(),demo,items:[],status:'ok'},item=(k,lvl,txt,todo)=>R.items.push({k,lvl,txt,todo:todo||''});
+ const R={t:Date.now(),demo,fuel:fuelNow(),items:[],status:'ok'},item=(k,lvl,txt,todo)=>R.items.push({k,lvl,txt,todo:todo||''});
  const stop=st=>{R.status=st;return R};
  try{
   if(demo&&T)T.ck='off';
@@ -2811,7 +2858,8 @@ async function checkup(){
   {const st=lastDtc.stored,pe=lastDtc.pending,pm=lastDtc.perm,all=[...new Set([...st,...pe,...pm])];
    const lv=st.length||pm.length?'ruim':pe.length?'atencao':'ok';
    item('Códigos de falha',lv,all.length?'Guardados: '+(st.join(', ')||'nenhum')+' · pendentes: '+(pe.join(', ')||'nenhum')+' · permanentes: '+(pm.join(', ')||'nenhum')+'.':'Nenhum código guardado, pendente ou permanente.',
-    lv==='ok'?'':'Veja a descrição de cada código e a Análise de padrão (seção 2) antes de trocar peças. Não apague os códigos antes de entender a causa.')}
+    lv==='ok'?'':'Veja a descrição de cada código e a Análise de padrão (seção 2) antes de trocar peças. Não apague os códigos antes de entender a causa.');
+   const mc=misCodes(all);if(mc.length&&fuelNow()==='GNV')item('Falha de combustão no GNV','atencao','Códigos '+mc.join(', ')+' com o carro rodando no GNV.',GNV_MIS)}
   ckStep(2,'ok')}
   /* 4. prontidão + luz de injeção */
   ckStep(3,'run');const m=await pid('01');if(!ckAlive())return stop('cancel');
@@ -2852,38 +2900,33 @@ async function checkup(){
   if(T&&!logging&&!obdInit&&!BUS.halt)try{await sessionClose(false)}catch(e){}
   try{adsFlush()}catch(e){}
   if(st==='cancel')R.items.push({k:'Check-up',lvl:'na',txt:'Cancelado antes do fim'+(T?'':' (adaptador desconectado)')+(BUS.halt?' (erros de comunicação)':'')+'.',todo:''});
-  ckLast=R;if(!R.demo)lsSet(CK_KEY,{v:1,t:R.t,items:R.items,status:st});
+  ckLast=R;if(!R.demo)lsSet(CK_KEY,{v:1,t:R.t,items:R.items,status:st,fuel:R.fuel});
   addEvent('Check-up '+(st==='ok'?'concluído':st==='cancel'?'cancelado':'interrompido')+': '+R.items.filter(x=>x.lvl==='ruim').length+' problema(s), '+R.items.filter(x=>x.lvl==='atencao').length+' atenção');
   ckMsg(st==='ok'?'Check-up concluído.':st==='cancel'?'Check-up cancelado.':'Check-up interrompido.',st==='ok'?'':'warn');ckRender(R);ckBtns();try{renderPr()}catch(e){}}}
 function ckNext(R){return R.items.filter(x=>(x.lvl==='ruim'||x.lvl==='atencao')&&x.todo).sort((a,b)=>(a.lvl==='ruim'?0:1)-(b.lvl==='ruim'?0:1)).map(x=>x.k+': '+x.todo)}
 function ckRender(R){try{cldUpd()}catch(e){}if(!R){$('ckOut').innerHTML='';return}const nx=ckNext(R),cnt=l=>R.items.filter(x=>x.lvl===l).length;
  $('ckOut').innerHTML='<div class="card"><b>Resultado do check-up</b> <span class="mut">'+escH(fmtDT(R.t))+(R.demo?' · demonstração':'')+'</span><p class="mut">'+cnt('ok')+' bom · '+cnt('atencao')+' atenção · '+cnt('ruim')+' problema</p>'+
-  R.items.map(x=>'<div class="tl"><div class="dot '+escH(x.lvl)+'"></div><div><b>'+escH(x.k)+'</b> — '+escH(LV_N[x.lvl])+'<div class="why">'+escH(x.txt)+'</div></div></div>').join('')+
+  (R.fuel&&R.fuel!=='gasolina'&&R.fuel!=='flex'?'<p class="mut">Combustível no check-up: '+escH(FUEL_N[R.fuel]||R.fuel)+'</p>':'')+R.items.map(x=>'<div class="tl"><div class="dot '+escH(x.lvl)+'"></div><div><b>'+escH(x.k)+'</b> — '+escH(LV_N[x.lvl])+'<div class="why">'+escH(x.txt)+'</div></div></div>').join('')+
   (nx.length?'<p><b>Próximos passos</b></p><ol>'+nx.map(t=>'<li>'+escH(t)+'</li>').join('')+'</ol>':'<p>Nada pedindo ação agora.</p>')+'<p class="mut disc">'+escH(DISC)+'</p></div>'}
-function reportCk(L){const R=ckLast;if(!R)return;L.push('CHECK-UP ('+fmtDT(R.t)+(R.demo?', demonstração':'')+')');R.items.forEach(x=>L.push(' ['+LV_N[x.lvl]+'] '+x.k+': '+x.txt));const nx=ckNext(R);if(nx.length){L.push(' Próximos passos:');nx.forEach((t,i)=>L.push('  '+(i+1)+') '+t))}}
+function reportCk(L){const R=ckLast;if(!R)return;L.push('CHECK-UP ('+fmtDT(R.t)+(R.demo?', demonstração':'')+(R.fuel?', combustível: '+(FUEL_N[R.fuel]||R.fuel):'')+')');R.items.forEach(x=>L.push(' ['+LV_N[x.lvl]+'] '+x.k+': '+x.txt));const nx=ckNext(R);if(nx.length){L.push(' Próximos passos:');nx.forEach((t,i)=>L.push('  '+(i+1)+') '+t))}}
 $('bCk').onclick=()=>checkup();
 $('bCkStop').onclick=()=>{if(!CK.run)return;CK.cancel=true;if(CK.wait)CK.wait('cancel');ckMsg('Cancelando… (termina o pedido em andamento)')};
 ckStep(-1,'wait');if(ckLast)ckRender(ckLast);
 
 /* ---------- Prontuário do carro ---------- */
-const CAR_KEY='j3diag_car_v1';
-function carLoad(){const o=lsGet(CAR_KEY,null),c={placa:'',km:'',kmT:null,vin:'',vinT:null};if(!o||typeof o!=='object'||Array.isArray(o))return c;
- const p=String(o.placa||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,8),k=String(o.km||'').replace(/\D/g,'').slice(0,7),v=String(o.vin||'').toUpperCase();
- c.placa=p;c.km=k;c.kmT=Number.isFinite(+o.kmT)?+o.kmT:null;if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)){c.vin=v;c.vinT=Number.isFinite(+o.vinT)?+o.vinT:null}return c}
-let CAR=carLoad();
-const carSave=()=>lsSet(CAR_KEY,{v:1,...CAR});
 function carSetVin(v){v=String(v||'').toUpperCase();if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v)||CAR.vin===v)return;CAR.vin=v;CAR.vinT=Date.now();carSave();try{renderPr()}catch(e){}}
 try{$('carPlaca').value=CAR.placa;$('carKm').value=CAR.km}catch(e){}
+carPaint();
 $('bCarSave').onclick=()=>{const p=String($('carPlaca').value||'').toUpperCase().replace(/[^A-Z0-9]/g,''),k=String($('carKm').value||'').replace(/\D/g,'');
  if(p&&!/^[A-Z0-9]{7}$/.test(p)){$('carMsg').textContent='Placa deve ter 7 letras/números (ex.: ABC1D23). Não salvei.';return}
  if(k.length>7){$('carMsg').textContent='Km inválido. Não salvei.';return}
- CAR.placa=p;if(k!==CAR.km){CAR.km=k;CAR.kmT=k?Date.now():null}carSave();$('carPlaca').value=p;$('carKm').value=k;$('carMsg').textContent='Salvo neste celular.';renderPr()};
+ CAR.placa=p;if(k!==CAR.km){CAR.km=k;CAR.kmT=k?Date.now():null}carProfSave();$('carPlaca').value=p;$('carKm').value=k;$('carMsg').textContent='Salvo neste celular.';renderPr()};
 $('prShow').onchange=()=>renderPr();
 function prData(){const lb=lsGet('j3diag_ecu_v1',null),S=(()=>{try{return sealEval()}catch(e){return null}})();
  const vin=ecuId&&ecuId.demo&&!ecuId['02'].ns?{v:ecuId['02'].v.v,demo:true}:CAR.vin?{v:CAR.vin,demo:false}:null;
  return{car:CAR,vin,lbl:lb&&typeof lb==='object'?{delphi:String(lb.delphi||''),jac:String(lb.jac||'')}:null,id:ecuId,hist:histTimeline().slice(0,40),fix:FIX.slice(),caps:caps.slice(),seal:S,ck:ckLast,parts:PART_K.filter(k=>SW.parts[k]&&SW.parts[k].on).map(k=>PART_N[k]+(SW.parts[k].date?' ('+fmtD(SW.parts[k].date+'T12:00')+')':''))}}
 function prHtml(D){const h=[],kv=r=>'<div class="kv">'+r.map(([k,v])=>'<b>'+escH(k)+'</b><span>'+v+'</span>').join('')+'</div>',none='<span class="mut">—</span>';
- h.push('<h3>Veículo</h3>'+kv([['Modelo','JAC J3 1.4 16V VVT (perfil do app)'],['Placa',D.car.placa?escH(placaShow(D.car.placa)):none],['Km informado',D.car.km?escH(D.car.km)+' km'+(D.car.kmT?' <span class="mut">(em '+escH(fmtD(D.car.kmT))+')</span>':''):none],
+ h.push('<h3>Veículo</h3>'+kv([['Modelo',escH(carModel())+' <span class="mut">(perfil informado pelo dono)</span>'],['Carroceria',escH(CORP_N[D.car.corp]||'—')],['Combustível',escH(COMB_N[D.car.comb]||'—')],['Motor',escH(D.car.motor||'—')],['Óleo (manual)',escH(D.car.oleo||'—')],['Placa',D.car.placa?escH(placaShow(D.car.placa)):none],['Km informado',D.car.km?escH(D.car.km)+' km'+(D.car.kmT?' <span class="mut">(em '+escH(fmtD(D.car.kmT))+')</span>':''):none],
   ['Chassi (VIN)',D.vin?'<code>'+escH(D.vin.demo?D.vin.v:vinShow(D.vin.v))+'</code>'+(D.vin.demo?' <span class="mut">(demonstração, não é real)</span>':''):'<span class="mut">não lido (use "Identificar e testar a central", seção 6)</span>'],
   ['Central',D.lbl&&(D.lbl.delphi||D.lbl.jac)?escH([D.lbl.delphi&&'Delphi '+D.lbl.delphi,D.lbl.jac&&'JAC '+D.lbl.jac].filter(Boolean).join(' · ')):'<span class="mut">etiqueta não registrada</span>'],
   ...(D.id&&!D.id['04'].ns?[['Calibração',escH(D.id['04'].v.join(', '))]]:[]),...(D.parts.length?[['Peças trocadas',escH(D.parts.join(', '))]]:[])]));
@@ -2906,7 +2949,7 @@ $('bPrint').onclick=()=>prPrint();$('bPrUpd').onclick=()=>renderPr();
 try{globalThis.addEventListener?.('afterprint',()=>{try{document.body?.classList?.remove('pr-on')}catch(e){}})}catch(e){}
 
 /* ---------- Seus dados (LGPD) ---------- */
-const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_autorec_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1','j3diag_trips_v1','j3diag_rmt_auto','j3diag_rmt_allowclr','j3diag_clrlog_v1'];
+const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_autorec_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1','j3diag_trips_v1','j3diag_rmt_auto','j3diag_rmt_allowclr','j3diag_clrlog_v1','j3diag_fuel_v1'];
 let RMT=null; /* modo remoto (preenchido no fim do script) */
 const RM_TOKEN_KEY='j3diag_remote_v1';
 function lsKeys(){const s=new Set(J3_KEYS);try{const n=Math.min(+localStorage.length||0,1000);for(let i=0;i<n;i++){const k=localStorage.key(i);if(typeof k==='string'&&k.startsWith('j3diag_'))s.add(k)}}catch(e){}return[...s]}
@@ -3029,14 +3072,15 @@ function cldStat(k,dec){const a=rows.map(r=>r[k]).filter(v=>typeof v==='number'&
 const CLD_ST=[['rpm','0C',0,'rpm'],['temp_agua','05',0,'°C'],['tensao','V',2,'V'],['correcao_curta','06',1,'%'],['correcao_longa','07',1,'%'],['velocidade','0D',0,'km/h'],['pressao_oleo','P',2,'bar']];
 function cldItem(x){return{titulo:x.title||'',codigos:x.codes||(x.code?[x.code]:[]),por_que:x.why||'',passos:(x.steps||[]).slice(0,4)}}
 function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacote:1,app:APP_VER,app_data:APP_DATE,gerado_em:new Date().toISOString(),gerado_local:fmtDT(Date.now()),demonstracao:!!demo,somente_leitura:true,dados_mascarados:!full};
- D.veiculo={modelo:'JAC J3 1.4 16V VVT (perfil do app)',placa:CAR&&CAR.placa?placaShow(CAR.placa):null,km:CAR&&CAR.km?CAR.km:null,km_em:CAR&&CAR.kmT?cldIso(CAR.kmT):null,vin:CAR&&CAR.vin?vinShow(CAR.vin):null};
+ D.veiculo={modelo:carModel()+' (perfil informado pelo dono)',carroceria:CORP_N[CAR.corp],combustivel:COMB_N[CAR.comb],motor:CAR.motor,oleo_manual:CAR.oleo,placa:CAR&&CAR.placa?placaShow(CAR.placa):null,km:CAR&&CAR.km?CAR.km:null,km_em:CAR&&CAR.kmT?cldIso(CAR.kmT):null,vin:CAR&&CAR.vin?vinShow(CAR.vin):null};
+ D.combustivel={perfil:COMB_N[CAR.comb],agora:FUEL_N[fuelNow()],na_gravacao:rows.length?fuelCount(rows):null,aviso_gnv:hasGnv()?'Valores do GNV que o app sugere são genéricos: confirmar com o instalador.':null};
  try{const A=ADP.cls?ADP:adpLoad(),S=sealEval(),sp=protoLoad();D.conexao={conectado:!!T,protocolo:proto||null,protocolo_memorizado:sp?sp.p+' ('+(PNAMES[sp.p]||'?')+')'+(sp.h?' · cabeçalho '+sp.h:'')+(sp.iia?' · init 0x'+sp.iia:'')+(sp.rung?' · tentativa '+sp.rung:''):null,can:!!isCan,
   adaptador:A?{classe:A.cls,nome:A.label||'',versao:A.ver||'',nao_responde:A.miss||[],ultima_conexao:!ADP.cls}:null,
   avaliacao:S?{nota:S.grade,pontos:S.score,provisoria:!!S.prov,resumo:S.label,conselhos:S.advice}:null,erros_comunicacao:BUS.total,ritmo_reduzido:!!PACE.slow}}catch(e){D.conexao={erro:e.message}}
  const dd=a=>a.map(c=>({codigo:c,descricao:dtcText(c)}));
  D.codigos={lido_em:lastDtc.time?cldIso(lastDtc.time):null,guardados:dd(lastDtc.stored),pendentes:dd(lastDtc.pending),permanentes:dd(lastDtc.perm),luz_injecao:lastDtc.mil==null?(rdy?rdy.mil:null):lastDtc.mil};
  D.prontidao=rdy?{luz_injecao:rdy.mil,confirmados:rdy.count,lido_em:rdy.t?cldIso(rdy.t):null,itens:rdy.items.map(x=>({item:x.n,estado:{ok:'completo',inc:'incompleto',ns:'nao_tem'}[x.s]}))}:null;
- D.checkup=ckLast?{em:cldIso(ckLast.t),estado:ckLast.status||null,demonstracao:!!ckLast.demo,itens:ckLast.items.map(x=>({item:x.k,nivel:LV_N[x.lvl]||x.lvl,texto:x.txt})),proximos_passos:(()=>{try{return ckNext(ckLast)}catch(e){return[]}})()}:null;
+ D.checkup=ckLast?{em:cldIso(ckLast.t),estado:ckLast.status||null,combustivel:ckLast.fuel?FUEL_N[ckLast.fuel]||ckLast.fuel:null,demonstracao:!!ckLast.demo,itens:ckLast.items.map(x=>({item:x.k,nivel:LV_N[x.lvl]||x.lvl,texto:x.txt})),proximos_passos:(()=>{try{return ckNext(ckLast)}catch(e){return[]}})()}:null;
  try{const R=dtcPattern(patCodes(),patCtx());D.padrao=R.codes.length?{codigos:R.codes.map(c=>({codigo:c,quando:WH_N[R.when[c]]||R.when[c]})),voltaram_depois_de_apagar:R.returned.map(cldItem),causa_comum:R.main.slice(0,3).map(cldItem),efeitos:R.effects.slice(0,3).map(cldItem),isolados:R.isolated.slice(0,5).map(cldItem),obs:R.notes.slice(0,4)}:null}catch(e){D.padrao={erro:e.message}}
  D.historico={codigos:Object.entries(DH.codes).map(([c,h])=>({codigo:c,descricao:dtcText(c),primeira:h.unk?null:h.first,ultima:h.unk?null:h.last,sessoes:h.n,voltou_apos_apagar:h.ret||0,data_desconhecida:!!h.unk})).sort((a,b)=>(Date.parse(b.ultima)||0)-(Date.parse(a.ultima)||0)).slice(0,40),apagamentos:DH.clears.slice(-10)};
  if(rows.length){const st={};CLD_ST.forEach(([n,k,d,u])=>{const x=cldStat(k,d);if(x)st[n]={...x,unidade:u}});
@@ -3054,13 +3098,14 @@ function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '
  L.push('J3 DIAG — PACOTE PARA ANÁLISE v1');
  L.push('App: J3 Diag '+D.app+' ('+D.app_data+') · gerado em '+D.gerado_local+(D.demonstracao?' · MODO DEMONSTRAÇÃO (dados simulados)':''));
  L.push('Pedido: analise estes dados do meu carro e diga as causas mais prováveis e o que verificar primeiro. '+(D.apagamentos&&D.apagamentos.some(a=>a.apagou)?'Códigos foram apagados (veja [APAGAMENTOS]); fora isso, nada foi gravado na central.':'Somente leitura; nada foi apagado ou gravado na central.'));
- L.push('');L.push('[VEÍCULO] '+D.veiculo.modelo+' · placa '+nv(D.veiculo.placa)+' · km '+nv(D.veiculo.km)+' · VIN '+nv(D.veiculo.vin)+(D.dados_mascarados?' (mascarados)':''));
+ L.push('');L.push('[VEÍCULO] '+D.veiculo.modelo+' · motor '+nv(D.veiculo.motor)+' · óleo (manual) '+nv(D.veiculo.oleo_manual)+' · placa '+nv(D.veiculo.placa)+' · km '+nv(D.veiculo.km)+' · VIN '+nv(D.veiculo.vin)+(D.dados_mascarados?' (mascarados)':''));
+ {const F=D.combustivel||{};L.push('[COMBUSTÍVEL] perfil '+nv(F.perfil)+' · agora: '+nv(F.agora)+(F.na_gravacao?' · na gravação: '+fuelCountTxt(F.na_gravacao):'')+(F.aviso_gnv?' · '+F.aviso_gnv:''))}
  const C=D.conexao||{};L.push('[CONEXÃO] '+(C.conectado?'conectado':'desconectado')+' · protocolo '+nv(C.protocolo)+' · memorizado '+nv(C.protocolo_memorizado)+' · adaptador '+(C.adaptador?C.adaptador.classe+' / '+C.adaptador.nome+(C.adaptador.versao?' v'+C.adaptador.versao:'')+(C.adaptador.nao_responde&&C.adaptador.nao_responde.length?' (não responde: '+C.adaptador.nao_responde.join(', ')+')':''):'—')+' · avaliação '+(C.avaliacao?C.avaliacao.nota+' ('+C.avaliacao.pontos+'/100'+(C.avaliacao.provisoria?', provisória':'')+')':'—')+' · erros de comunicação '+nv(C.erros_comunicacao));
  const K=D.codigos,ds=a=>a.length?a.map(x=>x.codigo+' '+x.descricao).join(' | '):'nenhum';
  L.push('[CÓDIGOS] '+(K.lido_em?'lidos em '+fmtDT(K.lido_em):'não lidos nesta sessão')+' · luz de injeção: '+(K.luz_injecao==null?'—':K.luz_injecao?'ACESA':'apagada'));
  L.push(' guardados: '+ds(K.guardados));L.push(' pendentes: '+ds(K.pendentes));L.push(' permanentes: '+ds(K.permanentes));
  L.push('[PRONTIDÃO] '+(D.prontidao?D.prontidao.itens.map(x=>x.item+'='+x.estado).join('; '):'não lida'));
- if(D.checkup){L.push('[CHECK-UP] '+fmtDT(D.checkup.em)+' · '+nv(D.checkup.estado)+(D.checkup.demonstracao?' (demonstração)':''));D.checkup.itens.forEach(x=>L.push(' ['+x.nivel+'] '+x.item+': '+x.texto));D.checkup.proximos_passos.forEach((t,i)=>L.push(' próximo '+(i+1)+') '+t))}else L.push('[CHECK-UP] nenhum');
+ if(D.checkup){L.push('[CHECK-UP] '+fmtDT(D.checkup.em)+' · '+nv(D.checkup.estado)+(D.checkup.combustivel?' · combustível: '+D.checkup.combustivel:'')+(D.checkup.demonstracao?' (demonstração)':''));D.checkup.itens.forEach(x=>L.push(' ['+x.nivel+'] '+x.item+': '+x.texto));D.checkup.proximos_passos.forEach((t,i)=>L.push(' próximo '+(i+1)+') '+t))}else L.push('[CHECK-UP] nenhum');
  const P=D.padrao;if(P&&P.codigos){L.push('[PADRÃO] códigos: '+P.codigos.map(c=>c.codigo+'('+c.quando+')').join(', '));const sec=(t,a)=>a.forEach(x=>L.push(' '+t+': '+x.titulo+(x.codigos.length?' ['+x.codigos.join(' ')+']':'')+' — '+x.por_que));
   sec('VOLTOU APÓS APAGAR',P.voltaram_depois_de_apagar);sec('causa comum',P.causa_comum);sec('efeito',P.efeitos);sec('isolado',P.isolados)}else L.push('[PADRÃO] sem códigos para analisar');
  const H=D.historico;L.push('[HISTÓRICO] '+(H.codigos.length?H.codigos.slice(0,15).map(h=>h.codigo+' '+(h.data_desconhecida?'data desconhecida':'1ª '+fmtD(h.primeira)+', últ '+fmtD(h.ultima))+', '+h.sessoes+' sessão(ões)'+(h.voltou_apos_apagar?', VOLTOU APÓS APAGAR '+h.voltou_apos_apagar+'x':'')).join(' | '):'vazio')+(H.apagamentos.length?' · apagados pelo app em: '+H.apagamentos.map(fmtDT).join(', '):''));
@@ -3282,8 +3327,8 @@ async function arFinish(why){if(AR.fin)return;AR.fin=true;const wasLog=logging,t
   try{renderHealth();renderVe();renderFix();renderSafe()}catch(e){}
   const R=rows.filter(r=>r.t>=AR.t0&&r.t<=t1+1000),d1=new Date(t1),ts=arStamp(d1);
   const D=cldData(),sp=R.map(r=>r['0D']).filter(v=>typeof v==='number');
-  D.viagem={automatica:true,inicio:cldIso(AR.t0),fim:cldIso(t1),duracao_min:+((t1-AR.t0)/60000).toFixed(1),leituras:R.length,motivo_fim:why,leitura_final:note,velocidade_max:sp.length?Math.max(...sp):null,estatisticas:arStats(R),app_fora_da_tela:!!AR.hid};
-  const vt=['','VIAGEM (gravação automática)','Início: '+fmtDT(AR.t0)+' · fim: '+fmtDT(t1)+' · '+D.viagem.duracao_min+' min · '+R.length+' leituras','Fim: '+why+' · '+note];
+  D.viagem={automatica:true,inicio:cldIso(AR.t0),fim:cldIso(t1),duracao_min:+((t1-AR.t0)/60000).toFixed(1),leituras:R.length,combustivel:fuelCount(R),motivo_fim:why,leitura_final:note,velocidade_max:sp.length?Math.max(...sp):null,estatisticas:arStats(R),app_fora_da_tela:!!AR.hid};
+  const vt=['','VIAGEM (gravação automática)','Início: '+fmtDT(AR.t0)+' · fim: '+fmtDT(t1)+' · '+D.viagem.duracao_min+' min · '+R.length+' leituras'+(Object.keys(D.viagem.combustivel).length?' · combustível: '+fuelCountTxt(D.viagem.combustivel):''),'Fim: '+why+' · '+note];
   for(const[n,s]of Object.entries(D.viagem.estatisticas))vt.push(' '+n+': '+s.min+' / '+s.med+' / '+s.max+' '+s.unidade+' (mín/mediana/máx, '+s.n+')');
   const txt=cldText(D)+'\n'+vt.join('\n'),json=JSON.stringify(D,null,1);let full=txt+'\n\n=== JSON (mesmos dados) ===\n'+json+'\n';
   if(full.length>AR_CFG.tripMaxChars)full=txt.slice(0,AR_CFG.tripMaxChars)+'\n[JSON omitido: grande demais para guardar no celular]\n';
@@ -3364,6 +3409,7 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
   decodeReady:b=>{const d=decodeReady(b);if(d){rdy=d;rdy.t=Date.now();try{renderReady()}catch(e){}}return d},
   adapterEval:()=>{let s=null;try{s=sealEval()}catch(e){}return{avaliacao:s,adaptador:ADP.cls?{classe:ADP.cls,nome:ADP.label||'',versao:ADP.ver||'',nao_responde:ADP.miss||[]}:null,erros_linha:BUS.total,ritmo_reduzido:!!PACE.slow,link:!!(LINK&&LINK.on)}},
   isLogging:()=>!!logging,
+  fuel:()=>fuelNow(), /* v0.9.7: combustível no momento (gasolina | GNV | nao_sei | flex) */
   startRecording:async()=>{if(!logging)await $('bLog').onclick();return!!logging},
   stopRecording:async()=>{if(logging)await $('bLog').onclick();return true},
   rows:()=>rows,
