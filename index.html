@@ -43,6 +43,64 @@ body.rm-on{padding-top:40px}
 #rmSec input,#rmSec select{display:block;width:100%;min-height:44px;font-size:16px;background:#0b0f10;color:var(--ink);border:1px solid var(--ln);border-radius:10px;padding:0 10px;margin-top:4px}
 #rmMsg.ok{color:var(--ok)}#rmMsg.err{color:var(--bad)}
 </style>
+<!-- v0.9.9: "Ligar o Claude remoto" (folha simples: colar token, salvar e ligar num toque) e aviso de cópia antiga baixada -->
+<style>
+#oldCopy{background:#facc15;color:#111;padding:10px 12px;font-size:16px;font-weight:600;line-height:1.35}
+#oldCopy a{color:#111;font-weight:800;text-decoration:underline;word-break:break-all}
+#rmSheet{position:fixed;inset:0;z-index:10000;background:#000b;display:flex;align-items:flex-end;justify-content:center}
+#rmSheet[hidden]{display:none}
+#rmSheet .rsBox{background:var(--pn,#121a1d);color:var(--ink,#e8eef0);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px;border-top:3px solid #8b5cf6}
+#rmSheet h2{font-size:22px;margin:0 0 6px}
+#rmSheet .rsBig{display:block;width:100%;min-height:60px;font-size:20px;font-weight:800;border-radius:14px;margin-top:12px}
+#rmSheet .rsGo{background:#7c3aed;color:#fff;border:0}
+#rmSheet .rsRow{display:flex;gap:8px;align-items:stretch;margin-top:10px}
+#rmSheet .rsRow input{flex:1;min-width:0;min-height:56px;font-size:18px;background:#0b0f10;color:var(--ink,#e8eef0);border:2px solid var(--ln,#2a3338);border-radius:12px;padding:0 12px}
+#rmSheet .rsRow input.hl{border-color:#facc15;box-shadow:0 0 0 3px #facc1555}
+#rmSheet .rsEye{min-width:64px;min-height:56px;font-size:15px}
+#rmSheet .rsBtns{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+#rmSheet .rsBtns button{min-height:52px;font-size:18px}
+#rsMsg{font-size:17px;margin:10px 0 0;min-height:1em}#rsMsg.ok{color:var(--ok,#4ade80)}#rsMsg.err{color:var(--bad,#f87171)}
+#rs401{border:2px solid var(--bad,#f87171);border-radius:12px;padding:10px;margin-top:10px}
+#rs401 a,#rmSheet .rsHow a{color:#c4b5fd;font-weight:700}
+#rmSheet ol{padding-left:22px;margin:6px 0}#rmSheet li{margin:4px 0}
+#rmHomeCard{display:block;width:100%;text-align:left;margin-top:8px;min-height:48px;padding:8px 12px;font-size:16px;border-radius:12px;border:1px dashed #8b5cf6;background:transparent;color:var(--ink,#e8eef0)}
+#rmHomeCard.warn{border:2px solid var(--warn,#fbbf24);color:var(--warn,#fbbf24);font-weight:700}
+#rmHomeCard.bad{border:2px solid var(--bad,#f87171);color:var(--bad,#f87171);font-weight:700}
+.strip #sdR{cursor:pointer;padding:6px 4px;margin:-6px -4px;border-radius:8px;text-decoration:underline dotted}
+</style>
+<div id="oldCopy" hidden role="alert">Você está usando uma cópia antiga baixada. Abra o site: <a href="https://marciadias2025.github.io/j3-diag/" target="_blank" rel="noopener">marciadias2025.github.io/j3-diag</a></div>
+<div id="rmSheet" hidden role="dialog" aria-modal="true" aria-labelledby="rsTitle"><div class="rsBox">
+ <h2 id="rsTitle">Ligar o Claude remoto</h2>
+ <p class="mut" style="margin:0">O Claude pede leituras e o app responde sozinho (só leitura). Deixe o adaptador conectado e a tela ligada.</p>
+ <div id="rsSaved" hidden>
+  <p style="font-size:18px;margin:12px 0 0"><b id="rsSavedTxt">Token salvo</b><br><span id="rsExp" class="mut"></span></p>
+  <button class="rsBig rsGo" id="rsOn">Ligar</button>
+  <div class="rsBtns"><button id="rsSwap">Trocar token</button><button class="dan" id="rsDel">Apagar token</button></div>
+ </div>
+ <div id="rsNew">
+  <button class="rsBig" id="rsPaste">&#128203; Colar token</button>
+  <label for="rsTok" class="mut" style="display:block;margin-top:10px">Token do GitHub (começa com github_pat_)</label>
+  <div class="rsRow"><input id="rsTok" type="password" inputmode="text" placeholder="toque e segure aqui → Colar" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="rsEye" id="rsEye" aria-label="Mostrar o token" aria-pressed="false">&#128065; ver</button></div>
+  <p id="rsHint" class="mut" hidden style="margin:6px 0 0">O celular não deixou o app ler a área de transferência. <b>Toque e segure</b> no campo acima e escolha <b>Colar</b>.</p>
+  <button class="rsBig rsGo" id="rsGo">Salvar e ligar</button>
+  <button id="rsCancelSwap" hidden style="margin-top:8px;width:100%;min-height:48px">Voltar (manter o token salvo)</button>
+ </div>
+ <p id="rsMsg" aria-live="polite"></p>
+ <div id="rs401" hidden><b>Token vencido ou inválido — gere outro no GitHub (30 dias)</b>
+  <ol><li>Abra <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+  <li>Repository access: <b>Only select repositories</b> → <b>j3-diag-relay</b></li>
+  <li>Permissions → <b>Contents: Read and write</b></li>
+  <li>Expiration: <b>30 days</b> → <b>Generate token</b> → copie</li>
+  <li>Volte aqui, toque em <b>Colar token</b> e em <b>Salvar e ligar</b></li></ol></div>
+ <details class="rsHow" id="rsHow"><summary>Como criar o token (uma vez, 2 minutos)</summary>
+  <ol><li>Abra <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (entre na sua conta, se pedir).</li>
+  <li>Token name: <b>J3 Diag celular</b>. Expiration: <b>30 days</b>.</li>
+  <li>Repository access: <b>Only select repositories</b> → <b>marciadias2025/j3-diag-relay</b>.</li>
+  <li>Permissions → Repository permissions → <b>Contents</b>: <b>Read and write</b>.</li>
+  <li><b>Generate token</b> e toque no botão de copiar ao lado do código.</li>
+  <li>Volte aqui: <b>Colar token</b> → <b>Salvar e ligar</b>. Não mande o token no chat nem para ninguém.</li></ol></details>
+ <button id="rsClose" style="margin-top:12px;width:100%;min-height:52px;font-size:18px">Fechar</button>
+</div></div>
 <!-- Modo remoto: faixa roxa fixa no topo, visível em todas as telas enquanto ligado -->
 <div id="rmBanner" hidden role="status">
  <span id="rmBannerTxt">Claude conectado · aguardando pedidos</span><span id="rmBannerSub" class="rmsub"></span>
@@ -153,6 +211,7 @@ details.adv>section>h2{display:none}
 <!-- v0.9.6: tela inicial para uma mão no carro: faixa de status, um botão grande que muda com o estado, 3 botões, o resto em "Mais" -->
 <button id="strip" class="strip" aria-expanded="false" aria-controls="homeSt" aria-label="Status: toque para ver detalhes"><span class="sd" id="sdA"><i></i>adaptador</span><span class="sd" id="sdC"><i></i>carro</span><span class="sd" id="sdR"><i></i>remoto</span><span class="sd" id="sdG"><i></i><em id="sdGt">parado</em></span></button>
 <div id="homeSt" class="card mut" hidden></div>
+<button id="rmHomeCard" hidden>Claude remoto desligado — tocar para ligar</button>
 <p id="clrNote" class="card okcard" hidden role="status"></p>
 <button class="main" id="bMain"><b id="bMainT">Conectar</b><small id="bMainS">Adaptador azul · motor desligado, chave ligada</small></button>
 <div id="protoAsk" hidden class="card" style="border-color:var(--warn)"><b>O carro não respondeu nos protocolos da linha K.</b><p class="mut">Posso deixar o adaptador procurar sozinho entre todos os protocolos. Isso manda sinais de teste para vários módulos do carro, por isso só faça com o <b>motor desligado e a chave ligada</b>.</p><div class="row"><button id="bProtoYes">Procurar sozinho agora</button><button id="bProtoNo">Agora não</button></div></div>
@@ -182,7 +241,7 @@ details.adv>section>h2{display:none}
 <button class="big" data-go="dtc"><span class="ic" aria-hidden="true">!</span>Códigos de falha<small>Ler, ver o que significam e apagar com segurança.</small></button>
 </nav>
 <div class="cldwrap"><button class="big cld" id="bCldHome" disabled><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small id="cldHomeSm">Faça uma leitura primeiro (check-up, códigos ou gravação). Depois o Claude lê tudo de uma vez.</small></button></div>
-<div class="cldwrap"><button class="big cld rmtile" id="rmTile" data-goel="rmSec"><span class="ic" aria-hidden="true">&#8644;</span>Modo remoto (Claude)<small id="rmTileSm">desligado</small></button>
+<div class="cldwrap"><button class="big cld rmtile" id="rmTile"><span class="ic" aria-hidden="true">&#8644;</span>Modo remoto (Claude)<small id="rmTileSm">desligado</small></button>
 <div class="row" style="margin-top:8px"><button class="pri" id="rmTileOn" hidden>Ligar</button><button class="dan" id="rmTileOff" hidden>Parar modo remoto</button></div></div>
 <style>
 .conn{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
@@ -515,7 +574,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <li>Em <b>Repository access</b> marque <b>Only select repositories</b> e escolha só <b>marciadias2025/j3-diag-relay</b>.</li>
 <li>Em <b>Permissions</b> &rsaquo; <b>Repository permissions</b>, em <b>Contents</b> escolha <b>Read and write</b>. Não mexa no resto.</li>
 <li>Toque em <b>Generate token</b> e copie o código (começa com <b>github_pat_</b>). <b>Não mande esse código no chat nem para ninguém.</b></li>
-<li>Abra <button class="lnk" data-goel="rmSec">Modo remoto (Claude)</button> (logo acima), cole o código e toque em <b>Salvar neste celular</b>.</li>
+<li>Jeito mais fácil: toque em <button class="lnk" id="rmFirstSheet">Ligar o Claude remoto</button> → <b>Colar token</b> → <b>Salvar e ligar</b>. Ou abra <button class="lnk" data-goel="rmSec">Modo remoto (Claude)</button> (logo acima), cole o código e toque em <b>Salvar neste celular</b>.</li>
 <li>Toque em <b>Testar conexão</b>. Se der certo, conecte o adaptador e toque em <b>Ligar</b>.</li>
 </ol>
 <p class="mut">Depois de 30 dias o código vence: é só criar outro do mesmo jeito. Deixe o app aberto com a tela ligada enquanto o modo remoto estiver ligado.</p>
@@ -658,6 +717,35 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
   const FILE_RE = /^([A-Za-z0-9_-]{6,64})\.json$/;
   const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 
+  /* ---------- token: limpeza e conferência do formato (v0.9.9) ----------
+   * Tira espaços e quebras de linha das pontas (e quebras no meio, de quando o texto vem quebrado), aspas em volta e "Bearer ".
+   * Aceita só o token fine-grained (github_pat_…). O clássico (ghp_…) é reconhecido, mas recusado: ele abre a conta toda. */
+  function cleanToken(raw) {
+    let t = String(raw == null ? '' : raw).replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    t = t.replace(/^["'`“”‘’]+|["'`“”‘’]+$/g, '').trim().replace(/^Bearer\s+/i, '').replace(/^token[:=\s]+/i, '').trim();
+    return t.replace(/[\r\n]+/g, '');
+  }
+  function checkToken(raw) {
+    const t = cleanToken(raw);
+    if (!t) return { ok: false, err: 'Cole o token primeiro (toque em "Colar token").' };
+    if (/^https?:\/\//i.test(t) || /github\.com\//i.test(t)) return { ok: false, err: 'Isso é um link, não o token. No GitHub, depois de "Generate token", toque no botão de copiar ao lado do código que começa com github_pat_.' };
+    if (/\s/.test(t)) return { ok: false, err: 'O token não pode ter espaço no meio. Copie de novo só o código (começa com github_pat_), sem outras palavras.' };
+    if (/^ghp_/.test(t)) return { ok: false, err: 'Esse é um token "clássico" (ghp_…), que abre a sua conta toda do GitHub. Por segurança o app só aceita o token fine-grained (começa com github_pat_), liberado só para o repositório j3-diag-relay.' };
+    if (!/^github_pat_/.test(t)) return { ok: false, err: 'Isso não parece um token do GitHub. O token certo começa com github_pat_.' };
+    if (/[^A-Za-z0-9_]/.test(t)) return { ok: false, err: 'O token tem um caractere estranho. Copie de novo pelo botão de copiar do GitHub.' };
+    if (t.length < 40) return { ok: false, err: 'O token parece cortado (curto demais). Copie de novo, inteiro.' };
+    return { ok: true, token: t };
+  }
+  /* cabeçalho github-authentication-token-expiration: "2027-01-29 15:04:05 UTC" ou "... -0300" → ms (null se não der) */
+  function parseTokExp(s) {
+    const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?\s*(UTC|GMT|Z|[+-]\d{2}:?\d{2})?$/i);
+    if (!m) return null;
+    let t = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    const z = m[7];
+    if (z && /^[+-]/.test(z)) { const zz = z.replace(':', ''), sg = zz[0] === '-' ? -1 : 1; t -= sg * ((+zz.slice(1, 3)) * 60 + (+zz.slice(3, 5))) * 60e3; }
+    return isFinite(t) ? t : null;
+  }
+
   /* ---------- base64 utf-8 (navegador e Node) ---------- */
   function b64enc(str) {
     if (typeof Buffer !== 'undefined') return Buffer.from(str, 'utf8').toString('base64');
@@ -751,7 +839,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 
     const S = {
       on: false, cfg: null, etag: null, sessionStart: 0, until: 0, skew: 0, backoffUntil: 0, fails: 0,
-      out: [], cmdQ: [], running: null, runP: null, seen: [], lastPoll: 0, lastTele: 0, lastBeat: 0, lastRowT: 0,
+      out: [], cmdQ: [], running: null, runP: null, seen: [], lastPoll: 0, lastTele: 0, lastBeat: 0, lastRowT: 0, authBad: false, expHdr: null,
       seq: 0, lastEvT: 0, lastCapT: 0, timer: null, startedRecording: false, session: null, stateSha: null, lastErr: '', rate: null,
       stats: { polls: 0, p304: 0, puts: 0, cmds: 0, rejected: 0 }, lastCmd: null, lastOk: 0,
     };
@@ -763,19 +851,21 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     function loadCfg() {
       const o = lsGet(CFG_KEY);
       if (!o || typeof o.repo !== 'string' || typeof o.token !== 'string') return null;
-      return { repo: o.repo, token: o.token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +o.minutes || DEF.minutes)) };
+      return { repo: o.repo, token: o.token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +o.minutes || DEF.minutes)),
+        savedAt: Number.isFinite(+o.savedAt) && +o.savedAt > 0 ? +o.savedAt : null, exp: Number.isFinite(+o.exp) && +o.exp > 0 ? +o.exp : null };
     }
     function saveCfg(repo, token, minutes) {
       repo = String(repo || DEFAULT_REPO).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
-      token = String(token || '').trim();
       if (!REPO_RE.test(repo)) return { ok: false, err: 'Repositório no formato usuario/nome (ex.: ' + DEFAULT_REPO + ').' };
-      if (/^ghp_/.test(token)) return { ok: false, err: 'Esse é um token "clássico", que abre a conta toda. Crie um token fine-grained (começa com github_pat_) só para o repositório do canal.' };
-      if (!/^github_pat_[A-Za-z0-9_]{20,}$/.test(token)) return { ok: false, err: 'Isso não parece um token fine-grained do GitHub (começa com github_pat_).' };
-      const c = { repo, token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +minutes || DEF.minutes)) };
+      const ck = checkToken(token); if (!ck.ok) return { ok: false, err: ck.err };
+      token = ck.token;
+      const old = loadCfg(), same = !!(old && old.token === token);
+      const c = { repo, token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +minutes || DEF.minutes)), savedAt: same && old.savedAt ? old.savedAt : now(), exp: same ? old.exp : null };
       if (!lsSet(CFG_KEY, c)) return { ok: false, err: 'Não consegui guardar no celular (armazenamento bloqueado?).' };
+      if (!same) { S.authBad = false; S.expHdr = null; S.etag = null; S.stateSha = null; }
       S.cfg = c; return { ok: true };
     }
-    function wipeToken() { if (S.on) stop('token apagado'); S.out = []; lsDel(CFG_KEY); lsDel(SEEN_KEY); S.seen = []; S.cfg = null; S.etag = null; S.stateSha = null; emit('wiped'); }
+    function wipeToken() { if (S.on) stop('token apagado'); S.out = []; lsDel(CFG_KEY); lsDel(SEEN_KEY); S.seen = []; S.cfg = null; S.etag = null; S.stateSha = null; S.authBad = false; S.expHdr = null; emit('wiped'); }
     S.seen = (lsGet(SEEN_KEY) || []).filter(x => typeof x === 'string').slice(-LIMITS.seenMax);
     function markSeen(id) { if (S.seen.includes(id)) return; S.seen.push(id); if (S.seen.length > LIMITS.seenMax) S.seen = S.seen.slice(-LIMITS.seenMax); lsSet(SEEN_KEY, S.seen); }
 
@@ -801,6 +891,12 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       }
       const hd = k => (res.headers && typeof res.headers.get === 'function' ? res.headers.get(k) : null);
       const date = hd('date'); if (date) { const d = Date.parse(date); if (isFinite(d)) S.skew = d - now(); }
+      /* v0.9.9: validade do token (o GitHub manda neste cabeçalho; se o navegador não deixar ler por CORS, fica "veja no GitHub") */
+      const xh = hd('github-authentication-token-expiration');
+      if (xh != null) { S.expHdr = true; const xe = parseTokExp(xh); if (xe && S.cfg && S.cfg.exp !== xe) { S.cfg.exp = xe; const o = lsGet(CFG_KEY); if (o && o.token === S.cfg.token) { o.exp = xe; lsSet(CFG_KEY, o); } } }
+      else if (res.status < 400 && S.expHdr == null) S.expHdr = false;
+      if (res.status === 401) { if (!S.authBad) { S.authBad = true; S.lastErr = 'Token vencido ou inválido — gere outro no GitHub (30 dias)'; emit('auth'); } }
+      else if (res.status < 400) S.authBad = false;
       const rem = hd('x-ratelimit-remaining'), reset = hd('x-ratelimit-reset');
       if (rem != null) S.rate = { remaining: +rem, reset: +reset || null };
       if (res.status === 403 || res.status === 429) {
@@ -838,7 +934,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       S.backoffUntil = 0;
       const r = await api('GET', rp());
       if (r.offline) return { ok: false, msg: 'Sem internet no celular.' };
-      if (r.status === 401) return { ok: false, msg: 'Token inválido, vencido ou apagado no GitHub. Crie outro e cole aqui.' };
+      if (r.status === 401) return { ok: false, auth: true, msg: 'Token vencido ou inválido — gere outro no GitHub (30 dias) e cole aqui.' };
       if (r.status === 404) return { ok: false, msg: 'Repositório não encontrado, ou o token não foi liberado para ele.' };
       if (r.status !== 200 || !r.json) return { ok: false, msg: 'GitHub respondeu ' + r.status + '. ' + S.lastErr };
       if (r.json.private !== true) return { ok: false, msg: 'O repositório do canal está PÚBLICO. Torne-o privado antes de usar (os dados do carro ficariam visíveis para qualquer um).' };
@@ -876,7 +972,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
         if (r.status === 200 || r.status === 201) { S.stateSha = r.json && r.json.content && r.json.content.sha; S.stats.puts++; return { ok: true }; }
         if (r.status === 409 || r.status === 422) { S.stateSha = null; continue; } /* sha velho: relê e tenta de novo */
         if (r.fatal || r.status === 403) return { ok: false, msg: 'O token só lê. Ele precisa de "Contents: Read and write" neste repositório.' };
-        if (r.status === 401) return { ok: false, msg: 'Token inválido ou revogado.' };
+        if (r.status === 401) return { ok: false, auth: true, msg: 'Token vencido ou inválido — gere outro no GitHub (30 dias) e cole aqui.' };
         return { ok: false, msg: 'Não consegui escrever no canal (' + (r.status || S.lastErr) + ').' };
       }
       return { ok: false, msg: 'Conflito ao escrever state/app.json.' };
@@ -916,7 +1012,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       const r = await api('GET', rp() + '/contents/commands?ref=' + BRANCH, undefined, S.etag);
       if (r.status === 304) { S.stats.p304++; return; }
       if (r.fatal) { stop('sem permissão no GitHub'); return; }
-      if (r.status === 401) { S.lastErr = 'token inválido ou revogado'; stop('token inválido ou revogado'); return; }
+      if (r.status === 401) { S.lastErr = 'Token vencido ou inválido — gere outro no GitHub (30 dias)'; stop('token vencido ou inválido'); return; }
       if (r.status === 404) { S.etag = null; return; } /* pasta ainda não existe: nenhum pedido */
       if (r.status !== 200 || !Array.isArray(r.json)) return;
       const names = r.json.filter(e => e && e.type === 'file' && FILE_RE.test(e.name)).map(e => e.name).sort();
@@ -1062,7 +1158,12 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       const cps = (safe(() => hooks.captures && hooks.captures()) || []).filter(c => c && Number.isFinite(+c.t) && +c.t > S.lastCapT).slice(0, LIMITS.teleCapMax);
       if ((rows.length || evs.length || cps.length) && t - S.lastTele >= cfgT.telemetryMs) {
         const step = Math.max(1, Math.ceil(rows.length / 60)); /* no máx. ~60 linhas por lote */
-        const pick = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
+        /* v0.9.9: pedal D/E e borboleta comandada são lidos em rodízio (um por ciclo, linha K): a linha escolhida leva o último valor lido desde a anterior */
+        const ROT = ['49', '4A', '4C'], pick = []; let lastRot = {};
+        rows.forEach((r, i) => {
+          for (const k of ROT) if (r[k] != null) lastRot[k] = r[k];
+          if (i % step === 0 || i === rows.length - 1) { const o = Object.assign({}, r); for (const k of ROT) if (o[k] == null && lastRot[k] != null) o[k] = lastRot[k]; pick.push(o); lastRot = {}; }
+        });
         if (rows.length) S.lastRowT = rows[rows.length - 1].t; S.lastTele = t;
         if (evs.length) S.lastEvT = tms(evs[evs.length - 1].t);
         if (cps.length) S.lastCapT = +cps[cps.length - 1].t;
@@ -1111,8 +1212,12 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     }
     function status() {
       const c = S.cfg || loadCfg();
+      /* v0.9.9: nunca o token inteiro; só os 4 últimos caracteres. Validade: do GitHub (cabeçalho) ou estimada (salvo + 30 dias) */
+      const exp = c && c.exp ? c.exp : null, est = !exp && c && c.savedAt ? c.savedAt + 30 * 864e5 : null, ref = exp || est;
       return {
-        on: S.on, configured: !!c, repo: c ? c.repo : null, leftS: S.on ? Math.max(0, Math.round((S.until - now()) / 1000)) : 0,
+        on: S.on, configured: !!c, repo: c ? c.repo : null,
+        tokenTail: c ? c.token.slice(-4) : null, savedAt: c ? c.savedAt : null, exp: ref, expSrc: exp ? 'github' : est ? 'estimado' : null,
+        daysLeft: ref ? Math.ceil((ref - now()) / 864e5) : null, expHeader: S.expHdr, authBad: S.authBad, leftS: S.on ? Math.max(0, Math.round((S.until - now()) / 1000)) : 0,
         running: S.running ? S.running.msg.cmd : null, queued: S.cmdQ.length, outbox: S.out.length, lastCmd: S.lastCmd, lastErr: S.lastErr,
         backoffS: Math.max(0, Math.round((S.backoffUntil - now()) / 1000)), rate: S.rate, lastOkAt: S.lastOk || null, stats: Object.assign({}, S.stats),
       };
@@ -1148,7 +1253,9 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
         banner.hidden = !st.on;
         /* v0.9.6: faixa fina de uma linha */
         const hm = t => { try { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
-        $('rmBannerTxt').textContent = 'Claude conectado · ' + (st.running ? 'executando: ' + (st.lastCmd && st.lastCmd.label) : st.lastCmd ? 'última ação ' + hm(st.lastCmd.t) : 'aguardando pedidos');
+        const dd = t => { try { return new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }); } catch (e) { return ''; } };
+        $('rmBannerTxt').textContent = 'Claude conectado · ' + (st.running ? 'executando: ' + (st.lastCmd && st.lastCmd.label) : st.lastCmd ? 'última ação ' + hm(st.lastCmd.t) : 'aguardando pedidos')
+          + (st.exp ? ' · ' + (st.expSrc === 'github' ? 'vence em ' : 'vence ~') + dd(st.exp) : ''); /* v0.9.9: validade do token */
         $('rmBannerSub').textContent = (st.lastErr ? st.lastErr + ' · ' : '') + 'desliga sozinho em ' + Math.ceil(st.leftS / 60) + ' min';
       }
     }
@@ -1156,7 +1263,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       const old = R.loadCfg(), tok = $('rmTok').value || (old && old.token) || '';
       const r = R.saveCfg($('rmRepo').value, tok, +$('rmMin').value);
       $('rmTok').value = '';
-      if (r.ok) { $('rmTok').placeholder = mask(tok); say('Salvo neste celular. Toque em "Testar conexão".', 'ok'); } else say(r.err, 'err');
+      if (r.ok) { $('rmTok').placeholder = mask((R.loadCfg() || { token: '' }).token); say('Salvo neste celular. Toque em "Testar conexão".', 'ok'); } else say(r.err, 'err');
       render();
     };
     $('rmTest').onclick = async () => { say('Testando…'); const r = await R.test(); say(r.msg, r.ok ? 'ok' : 'err'); render(); };
@@ -1169,7 +1276,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     return { render, dispose: () => clearInterval(iv) };
   }
 
-  return { create, mountUI, validateCommand, compactRows, fitSize, b64enc, b64dec, CMDS, LIMITS, DEF, CFG_KEY, SEEN_KEY, PROTO, BRANCH, DEFAULT_REPO };
+  return { create, mountUI, validateCommand, checkToken, cleanToken, parseTokExp, compactRows, fitSize, b64enc, b64dec, CMDS, LIMITS, DEF, CFG_KEY, SEEN_KEY, PROTO, BRANCH, DEFAULT_REPO };
 });
 
 </script>
@@ -2238,7 +2345,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 
 </script>
 <script>
-const APP_VER='v0.9.8-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.9-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -2356,7 +2463,9 @@ class DemoT{ /* simula um J3 com falha intermitente no cilindro 2 e massa ruim *
    if(this.burst>0){this.burst--;return'BUS ERROR'}
    if(bad&&t>8&&(t%40)<8&&Math.random()<.35)return'BUS ERROR'}
   switch(c){
-   case'0100':if(this.phys&&!this.kInit){this.kInit=true;return'BUS INIT: ...OK\r41 00 BE 3F B8 13'}return'4100BE3FB813';case'0120':return'412080000001';case'0140':return'414040000000';
+   case'0100':if(this.phys&&!this.kInit){this.kInit=true;return'BUS INIT: ...OK\r41 00 BE 3F B8 13'}if(this.carBm)return'4100BE3EB811';return'4100BE3FB813';case'0120':return'412080000001';case'0140':return this.carBm?'41400AD80000':'414040000000'; /* carBm (testes v0.9.9): mapas reais do J3 */
+   case'0149':{const d=Math.min(95,15+spd*0.6);return'4149'+h(Math.round(d*2.55))}case'014A':{const d=Math.min(95,15+spd*0.6)/2+(this.pedalBad?20:0);return'414A'+h(Math.round(d*2.55))}
+   case'014C':return'414C'+h(Math.round(spd*1.4)+(this.thrBad?60:0));
    case'0101':return'4101'+h((this.stored.length?0x80:0)+this.stored.length)+'076501';
    case'010F':return'410F'+h(30+40);
    case'0110':{const map=35+spd/3,m=map*1000*0.001332*rpm/120/(287.05*303.15)*1000*0.85,y=Math.round(m*100);return'4110'+h(y>>8)+h(y&255)}
@@ -2456,7 +2565,11 @@ const PIDS={
  '42':{n:'Tensão na central',u:'V',f:b=>(b[0]*256+b[1])/1000,d:2},
  '0F':{n:'Temp. do ar admitido',u:'°C',f:b=>b[0]-40,d:0},
  '10':{n:'Fluxo de ar (MAF)',u:'g/s',f:b=>(b[0]*256+b[1])/100,d:1},
- '1F':{n:'Tempo desde a partida',u:'s',f:b=>b[0]*256+b[1],d:0}};
+ '1F':{n:'Tempo desde a partida',u:'s',f:b=>b[0]*256+b[1],d:0},
+ /* v0.9.9: pedal e borboleta comandada (só se o mapa 0140 disser que o carro tem; no J3: 0140=0AD80000 → 49, 4A, 4C) */
+ '49':{n:'Pedal D',u:'%',f:b=>b[0]*100/255,d:0},
+ '4A':{n:'Pedal E',u:'%',f:b=>b[0]*100/255,d:0},
+ '4C':{n:'Borboleta comandada',u:'%',f:b=>b[0]*100/255,d:0}};
 let supported=new Set(),active=[];
 async function readSupport(){supported=new Set();for(const base of['00','20','40']){const b=await pid(base);if(!b||b.length<4)break;b.slice(0,4).forEach((x,i)=>{for(let j=0;j<8;j++)if(x&(0x80>>j))supported.add((parseInt(base,16)+i*8+j+1).toString(16).toUpperCase().padStart(2,'0'))});if(!supported.has((parseInt(base,16)+0x20).toString(16).toUpperCase().padStart(2,'0')))break}
  active=['0C','0D','05','0B','11','0E','06','07','42'].filter(p=>supported.has(p)) /* ordem fixa: Object.keys põe '11' e '42' primeiro */;if(!active.length)active=['0C','0D','05'];}
@@ -3361,8 +3474,11 @@ function renderM06(){
 /* --- saúde da central: reinício (PID 1F), comunicação perdida, tensão central x bateria --- */
 let H=healthNew();
 function healthNew(){return{rt:null,reboots:[],losses:[],failStreak:0,loss:null,quietOff:0}}
+/* PIDs extras da gravação: MAF todo ciclo (se tiver) e UM do rodízio por ciclo (pedal D, pedal E, borboleta comandada, ar, tempo de partida).
+   v0.9.9: o rodízio não aumenta pedidos por ciclo; o ritmo da linha K (≥ 60 ms, ≤ 6/s) continua sendo aplicado em cmd(). Só entra o que o mapa de PIDs diz que o carro tem. */
+const ROT_PIDS=['49','4A','4C','0F','1F'];
 function extraPids(n){const L=[];if(supported.has('10')&&(deadPid['10']||0)<3)L.push('10');
- const slow=['1F','0F'].filter(p=>supported.has(p)&&(deadPid[p]||0)<3);if(slow.length)L.push(slow[n%slow.length]);return L}
+ const slow=ROT_PIDS.filter(p=>supported.has(p)&&(deadPid[p]||0)<3);if(slow.length)L.push(slow[n%slow.length]);return L}
 function ecuHealth(r){
  if(r.COMM===0){H.failStreak++;
   if(!H.loss&&H.failStreak>=3){let prev=null;for(let i=rows.length-1;i>=0;i--){if(rows[i].COMM===1){prev=rows[i];break}}
@@ -3787,7 +3903,7 @@ function report(){
  L.push('Eventos:');events.forEach(e=>{L.push(' - '+e.t.toLocaleTimeString('pt-BR')+' '+e.txt+(e.row?' | '+Object.entries(e.row).filter(([k])=>k!=='t').map(([k,v])=>(PIDS[k]?.n||EXTRA[k]||k)+'='+(typeof v==='number'?v.toFixed(1):v)).join(', '):''))});
  return L.join('\n')}
 const EXTRA={V:'Bateria (V)',MIL:'Luz injeção',PEND:'Pendentes',P:'Pressão óleo (bar)',L:'Luz óleo',OV:'Bateria módulo (V)',COMM:'Comunicação OK',FUEL:'Combustível'};
-function csvKeys(R){return['t','V','MIL','PEND','P','L','OV',...active,...['1F','0F','10'].filter(k=>!active.includes(k)&&R.some(r=>r[k]!=null)),...(R.some(r=>r.COMM===0)?['COMM']:[]),...(R.some(r=>r.FUEL)?['FUEL']:[])]}
+function csvKeys(R){return['t','V','MIL','PEND','P','L','OV',...active,...['1F','0F','10','49','4A','4C'].filter(k=>!active.includes(k)&&R.some(r=>r[k]!=null)),...(R.some(r=>r.COMM===0)?['COMM']:[]),...(R.some(r=>r.FUEL)?['FUEL']:[])]}
 function csv(){return csvRows(rows)+capCsv()}
 function csvRows(R,pre){const keys=csvKeys(R);return[(pre?pre.h+';':'')+keys.map(k=>k==='t'?'hora':(PIDS[k]?.n||EXTRA[k]||k)).join(';'),...R.map(r=>(pre?pre.v+';':'')+keys.map(k=>k==='t'?new Date(r.t).toLocaleTimeString('pt-BR'):r[k]==null?'':typeof r[k]==='number'?String(+r[k].toFixed(2)).replace('.',','):String(r[k]).replace(/[;\n]/g,' ')).join(';'))].join('\n')}
 async function copy(txt,btn){try{await navigator.clipboard.writeText(txt);const o=btn.textContent;btn.textContent='Copiado';setTimeout(()=>btn.textContent=o,1500)}catch(e){$('con').textContent=txt;btn.textContent='Copie do console'}}
@@ -4107,6 +4223,12 @@ async function updCheck(){const e=$('updNote');if(!e)return null;e.textContent='
   if(nv&&verNewer(nv,APP_VER)){e.innerHTML='<b>Nova versão '+escH(nv)+' disponível</b> — <a href="'+UPD_PAGE+'" target="_blank" rel="noopener">abrir</a>';return nv}
   e.textContent='Atualizações: '+APP_VER+' é a mais nova';return false}catch(x){return null}}
 setTimeout(()=>{updCheck()},1500);
+/* v0.9.9: cópia antiga baixada (content://, file://, outro site): faixa amarela fixa com o link do site */
+const SITE_HOST='marciadias2025.github.io';
+function oldCopyCheck(){const e=$('oldCopy');let old=false;
+ try{const L=globalThis.location;if(L&&L.protocol){const hn=L.hostname;old=L.protocol!=='https:'?!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(hn||''):(!!hn&&hn!==SITE_HOST)}}catch(x){}
+ if(e)e.hidden=!old;return old}
+oldCopyCheck();
 setInterval(()=>{try{homePaint()}catch(x){}},1000);
 try{document.addEventListener?.('click',ev=>{const b=ev.target?.closest?.('[data-go],[data-goel]');if(!b)return;
  const g=b.getAttribute('data-go'),el=b.getAttribute('data-goel');if(g)view(g,true);else if(el)goEl(el)})}catch(e){}
@@ -4138,7 +4260,23 @@ function cldUpd(){try{const h=cldHas(),b=$('bCldHome');b.disabled=!h;try{$('bSec
  try{$('dtcCld').hidden=!lastDtc.time}catch(e){}try{$('ckCld').hidden=!ckLast}catch(e){}}
 const cldIso=t=>{try{const d=t instanceof Date?t:new Date(t);return isNaN(d)?null:d.toISOString()}catch(e){return null}};
 function cldStat(k,dec){const a=rows.map(r=>r[k]).filter(v=>typeof v==='number'&&Number.isFinite(v));if(!a.length)return null;const r=x=>+x.toFixed(dec);return{min:r(Math.min(...a)),med:r(med(a)),max:r(Math.max(...a)),n:a.length}}
-const CLD_ST=[['rpm','0C',0,'rpm'],['temp_agua','05',0,'°C'],['tensao','V',2,'V'],['correcao_curta','06',1,'%'],['correcao_longa','07',1,'%'],['velocidade','0D',0,'km/h'],['pressao_oleo','P',2,'bar']];
+const CLD_ST=[['rpm','0C',0,'rpm'],['temp_agua','05',0,'°C'],['tensao','V',2,'V'],['correcao_curta','06',1,'%'],['correcao_longa','07',1,'%'],['velocidade','0D',0,'km/h'],['pressao_oleo','P',2,'bar'],
+ ['pedal_D','49',0,'%','pedal D'],['pedal_E','4A',0,'%','pedal E'],['borboleta','11',0,'%','borboleta'],['borboleta_comandada','4C',0,'%','borboleta comandada']]; /* v0.9.9: pedal e borboleta */
+/* v0.9.9: com P2106/P2105/P2127/P2122/P2138, compara pedal E com metade do pedal D e borboleta real com a comandada (ESTIMADO: a relação exata do J3 não é publicada) */
+const PEDAL_DTC=['P2106','P2105','P2127','P2122','P2138'];
+function pedalCheck(R,codes){const cs=PEDAL_DTC.filter(c=>(codes||[]).includes(c));if(!cs.length)return null;R=R||[];
+ const near=(i,k,ms)=>{const t=R[i].t;if(R[i][k]!=null)return R[i][k];let best=null,bd=ms+1;for(let j=Math.max(0,i-12);j<Math.min(R.length,i+13);j++){const q=R[j];if(q[k]==null)continue;const d=Math.abs(q.t-t);if(d<bd){bd=d;best=q[k]}}return bd<=ms?best:null};
+ const pp=[],tt=[];for(let i=0;i<R.length;i++){const r=R[i];
+  if(r['4A']!=null){const d=near(i,'49',3000);if(d!=null)pp.push({d,e:r['4A']})}
+  if(r['4C']!=null){const a=near(i,'11',2000);if(a!=null)tt.push({c:r['4C'],a})}}
+ const r1=x=>Math.round(x*10)/10,O={codigos:cs,estimado:true,pedal:null,borboleta:null,notas:[]};
+ if(pp.length){const dif=pp.map(x=>x.e-x.d/2),bad=dif.filter(x=>Math.abs(x)>5).length;O.pedal={comparacoes:pp.length,dif_mediana_pontos:r1(med(dif)),fora:bad};
+  O.notas.push(bad>=Math.max(2,pp.length*0.2)?'Pedal E longe da metade do pedal D em '+bad+' de '+pp.length+' comparações (diferença mediana '+r1(med(dif))+' pontos). Estimado: em muitos carros o sensor E fica perto da metade do D; se o J3 usa essa relação, isto aponta pedal ou fiação/referência de 5 V do pedal.':'Pedal E ficou perto da metade do pedal D ('+pp.length+' comparações, estimado). Nesta gravação os dois sensores do pedal pareceram coerentes.')}
+ else O.notas.push('Sem leituras do pedal (PIDs 49/4A) nesta gravação: o carro não informou ou não houve gravação.');
+ if(tt.length){const dif=tt.map(x=>x.a-x.c),bad=dif.filter(x=>Math.abs(x)>15).length;O.borboleta={comparacoes:tt.length,dif_mediana_pontos:r1(med(dif)),fora:bad};
+  O.notas.push(bad>=Math.max(2,tt.length*0.2)?'Borboleta real diferente da comandada (mais de 15 pontos) em '+bad+' de '+tt.length+' comparações. Estimado: as duas escalas podem ter deslocamento fixo; se a diferença muda muito, aponta corpo de borboleta (motor/sensor) ou fiação.':'Borboleta real acompanhou a comandada ('+tt.length+' comparações, estimado).')}
+ else O.notas.push('Sem leituras de borboleta comandada (PID 4C) junto com a borboleta (PID 11) nesta gravação.');
+ return O}
 function cldItem(x){return{titulo:x.title||'',codigos:x.codes||(x.code?[x.code]:[]),por_que:x.why||'',passos:(x.steps||[]).slice(0,4)}}
 function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacote:1,app:APP_VER,app_data:APP_DATE,gerado_em:new Date().toISOString(),gerado_local:fmtDT(Date.now()),demonstracao:!!demo,somente_leitura:true,dados_mascarados:!full};
  D.veiculo={modelo:carModel()+' (perfil informado pelo dono)',carroceria:CORP_N[CAR.corp],combustivel:COMB_N[CAR.comb],motor:CAR.motor,oleo_manual:CAR.oleo,placa:CAR&&CAR.placa?placaShow(CAR.placa):null,km:CAR&&CAR.km?CAR.km:null,km_em:CAR&&CAR.kmT?cldIso(CAR.kmT):null,vin:CAR&&CAR.vin?vinShow(CAR.vin):null};
@@ -4154,6 +4292,7 @@ function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacot
  D.historico={codigos:Object.entries(DH.codes).map(([c,h])=>({codigo:c,descricao:dtcText(c),primeira:h.unk?null:h.first,ultima:h.unk?null:h.last,sessoes:h.n,voltou_apos_apagar:h.ret||0,data_desconhecida:!!h.unk})).sort((a,b)=>(Date.parse(b.ultima)||0)-(Date.parse(a.ultima)||0)).slice(0,40),apagamentos:DH.clears.slice(-10)};
  if(rows.length){const st={};CLD_ST.forEach(([n,k,d,u])=>{const x=cldStat(k,d);if(x)st[n]={...x,unidade:u}});
   D.gravacao={inicio:cldIso(rows[0].t),fim:cldIso(rows[rows.length-1].t),leituras:rows.length,estatisticas:st}}else D.gravacao=null;
+ try{D.pedal_borboleta=pedalCheck(rows,[...patCodes(),...(lastDtc.stored||[]),...(lastDtc.pending||[]),...(lastDtc.perm||[])])}catch(e){D.pedal_borboleta=null}
  D.alertas=Object.values(AS.act).map(a=>a.title);
  D.eventos=events.slice(-40).map(e=>({em:cldIso(e.t),texto:e.txt}));
  D.caixa_preta=caps.slice(-15).map(c=>({em:cldIso(c.t),motivos:c.reasons,leituras:c.rows.length,resumo:capStats(c)}));
@@ -4179,7 +4318,8 @@ function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '
  const P=D.padrao;if(P&&P.codigos){L.push('[PADRÃO] códigos: '+P.codigos.map(c=>c.codigo+'('+c.quando+')').join(', '));const sec=(t,a)=>a.forEach(x=>L.push(' '+t+': '+x.titulo+(x.codigos.length?' ['+x.codigos.join(' ')+']':'')+' — '+x.por_que));
   sec('VOLTOU APÓS APAGAR',P.voltaram_depois_de_apagar);sec('causa comum',P.causa_comum);sec('efeito',P.efeitos);sec('isolado',P.isolados)}else L.push('[PADRÃO] sem códigos para analisar');
  const H=D.historico;L.push('[HISTÓRICO] '+(H.codigos.length?H.codigos.slice(0,15).map(h=>h.codigo+' '+(h.data_desconhecida?'data desconhecida':'1ª '+fmtD(h.primeira)+', últ '+fmtD(h.ultima))+', '+h.sessoes+' sessão(ões)'+(h.voltou_apos_apagar?', VOLTOU APÓS APAGAR '+h.voltou_apos_apagar+'x':'')).join(' | '):'vazio')+(H.apagamentos.length?' · apagados pelo app em: '+H.apagamentos.map(fmtDT).join(', '):''));
- if(D.gravacao){const g=D.gravacao,s=g.estatisticas;L.push('[GRAVAÇÃO] '+fmtDT(g.inicio)+' → '+fmtDT(g.fim)+' · '+g.leituras+' leituras · mín / mediana / máx:');CLD_ST.forEach(([n])=>{if(s[n])L.push(' '+n+': '+st(s[n]))})}else L.push('[GRAVAÇÃO] nenhuma nesta sessão');
+ if(D.gravacao){const g=D.gravacao,s=g.estatisticas;L.push('[GRAVAÇÃO] '+fmtDT(g.inicio)+' → '+fmtDT(g.fim)+' · '+g.leituras+' leituras · mín / mediana / máx:');CLD_ST.forEach(([n,,,,lb])=>{if(s[n])L.push(' '+(lb||n)+': '+st(s[n]))})}else L.push('[GRAVAÇÃO] nenhuma nesta sessão');
+ if(D.pedal_borboleta){const B=D.pedal_borboleta;L.push('[PEDAL/BORBOLETA] códigos '+B.codigos.join(', ')+' (estimado):');B.notas.forEach(x=>L.push(' '+x))}
  L.push('[ALERTAS] '+(D.alertas.length?D.alertas.join(' | '):'nenhum ativo'));
  if(D.eventos.length){L.push('[EVENTOS] (últimos '+Math.min(20,D.eventos.length)+')');D.eventos.slice(-20).forEach(e=>L.push(' '+(e.em?new Date(e.em).toLocaleTimeString('pt-BR'):'')+' '+e.texto))}
  L.push('[CAIXA-PRETA] '+(D.caixa_preta.length?'':'nenhuma captura'));D.caixa_preta.forEach(c=>L.push(' '+fmtDT(c.em)+' — '+c.motivos.join(' + ')+' ('+c.leituras+' leituras; '+c.resumo+')'));
@@ -4500,8 +4640,8 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
   if(off)off.hidden=!st.on;
   const f=$('rmFirst');if(f&&!st.configured&&!f.dataset?.seen){f.open=true;if(f.dataset)f.dataset.seen='1'}
   if(f&&st.configured&&rmaGet().ok&&f.open&&!f.dataset?.closed){f.open=false;if(f.dataset)f.dataset.closed='1'} /* v0.9.6: token salvo e já funcionou uma vez → guia recolhido */
-  try{const t=$('rmTile');if(t)t.setAttribute?.('data-goel',st.configured?'rmSec':'rmFirst')}catch(e){}
   try{homePaint()}catch(e){}
+  try{rsHome(st);if($('rmSheet')&&!$('rmSheet').hidden)rsPaint(st)}catch(e){}
   document.body?.classList?.toggle('rm-on',!!st.on);
  }catch(e){}}
  let ui=null;
@@ -4514,6 +4654,7 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
     else if(ev.type==='rejected')addEvent('Modo remoto — pedido RECUSADO ('+ev.reason+')');
     else if(ev.type==='started'){addEvent('Modo remoto ligado');rmaSet({on:true,ok:true})}
     else if(ev.type==='stopped'){addEvent('Modo remoto desligado: '+(ev.reason||''));wake(false)}
+    else if(ev.type==='auth')addEvent('Modo remoto: token vencido ou inválido (GitHub respondeu 401)');
    }catch(e){}}});
  ui=J3Remote.mountUI(document,RMT,{wake});
  const st0=$('rmStart').onclick,sv0=$('rmSave').onclick,wp0=$('rmWipe').onclick,sp0=$('rmStop').onclick;
@@ -4526,11 +4667,78 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
  $('rmWipe').onclick=()=>{rmaSet({on:false});wp0();paint()};
  $('rmTileOn').onclick=async()=>{$('rmTileOn').disabled=true;try{await $('rmStart').onclick();const m=$('rmMsg').textContent;if(m&&/err/.test($('rmMsg').className))$('rmTileSm').textContent='não ligou: '+m}finally{$('rmTileOn').disabled=false}};
  $('rmTileOff').onclick=()=>$('rmBannerStop').onclick();
+ /* ---------- v0.9.9: folha "Ligar o Claude remoto" (bolinha "remoto", cartão no início, bloco em Mais, #remoto) ----------
+    O token nunca aparece inteiro (só os 4 últimos), não vai para eventos, pacote nem telemetria. */
+ const RS={swap:false,busy:false,delArm:0};
+ const dmy=t=>{try{return new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})}catch(e){return''}};
+ const rsSay=(t,c)=>{const m=$('rsMsg');if(m){m.textContent=t||'';m.className=c||''}};
+ function rsExpTxt(st){if(!st.configured)return'';
+  if(st.expSrc==='github')return'vence em '+dmy(st.exp)+(st.daysLeft!=null&&st.daysLeft<=0?' (VENCIDO)':st.daysLeft!=null&&st.daysLeft<=3?' (faltam '+st.daysLeft+' dia'+(st.daysLeft>1?'s':'')+')':'');
+  return'validade: veja no GitHub'+(st.exp?' (se escolheu 30 dias ao criar: por volta de '+dmy(st.exp)+', estimado)':'')}
+ function rsPaint(st){st=st||RMT.status();const saved=st.configured&&!RS.swap;
+  $('rsSaved').hidden=!saved;$('rsNew').hidden=saved;$('rsCancelSwap').hidden=!(RS.swap&&st.configured);
+  $('rsSavedTxt').textContent=st.configured?'Token salvo (termina em …'+st.tokenTail+')':'';
+  $('rsExp').textContent=rsExpTxt(st);
+  const on=$('rsOn');on.textContent=st.on?'Ligado ✓ — tocar para parar':'Ligar';on.className='rsBig '+(st.on?'dan':'rsGo');on.disabled=RS.busy;$('rsGo').disabled=RS.busy;
+  $('rs401').hidden=!st.authBad;
+  if(RS.delArm&&Date.now()-RS.delArm>5000){RS.delArm=0}$('rsDel').textContent=RS.delArm?'Toque de novo para apagar':'Apagar token'}
+ function rsHome(st){const c=$('rmHomeCard');if(!c)return;let t='',cls='';
+  if(st.configured&&st.authBad){t='Token do Claude remoto vencido ou inválido — tocar para trocar';cls='bad'}
+  else if(st.configured&&st.daysLeft!=null&&st.daysLeft<=3){const est=st.expSrc!=='github';
+   t=(st.daysLeft<=0?(est?'Token do Claude remoto pode ter vencido':'Token do Claude remoto venceu'):'Token do Claude remoto vence em '+st.daysLeft+' dia'+(st.daysLeft>1?'s':''))+' ('+(est?'por volta de ':'')+dmy(st.exp)+(est?', estimado':'')+') — tocar para trocar';cls='warn'}
+  else if(!st.on&&!st.configured)t='Claude remoto desligado — tocar para ligar';
+  c.hidden=!t;if(t){if(c.textContent!==t)c.textContent=t;c.className=cls}}
+ function rsOpen(){const s=$('rmSheet');if(!s)return;RS.swap=false;RS.delArm=0;$('rsTok').value='';$('rsTok').type='password';rsEyePaint();$('rsHint').hidden=true;$('rsTok').classList?.remove('hl');
+  const st=RMT.status();rsSay(st.authBad?'':st.on?'O Claude remoto está ligado.':'');rsPaint(st);s.hidden=false;try{(st.configured?$('rsOn'):$('rsPaste')).focus?.()}catch(e){}}
+ function rsClose(){$('rmSheet').hidden=true;$('rsTok').value='';RS.swap=false;
+  try{const L=globalThis.location;if(L&&/^#remoto$/i.test(L.hash||'')&&globalThis.history?.replaceState)history.replaceState(null,'',(L.pathname||'')+(L.search||''))}catch(e){}}
+ function rsEyePaint(){const i=$('rsTok'),b=$('rsEye'),show=i.type==='text';b.innerHTML=show?'&#128065; esconder':'&#128065; ver';b.setAttribute?.('aria-pressed',show?'true':'false');b.setAttribute?.('aria-label',show?'Esconder o token':'Mostrar o token')}
+ function rsManual(why){$('rsHint').hidden=false;const i=$('rsTok');i.classList?.add('hl');try{i.focus?.()}catch(e){}rsSay(why,'err')}
+ $('rsEye').onclick=()=>{const i=$('rsTok');i.type=i.type==='password'?'text':'password';rsEyePaint()};
+ $('rsPaste').onclick=async()=>{let txt=null;
+  try{if(globalThis.navigator?.clipboard?.readText)txt=await navigator.clipboard.readText();else return rsManual('Este navegador não deixa o app colar sozinho. Toque e segure no campo e escolha Colar.')}
+  catch(e){return rsManual('O celular não deixou o app ler o que você copiou. Toque e segure no campo e escolha Colar.')}
+  const c=J3Remote.cleanToken(txt);if(!c)return rsManual('Não há nada copiado. Copie o token no GitHub (botão de copiar ao lado do código) e volte aqui.');
+  $('rsTok').value=c;$('rsTok').classList?.remove('hl');$('rsHint').hidden=true;const k=J3Remote.checkToken(c);
+  if(k.ok)rsSay('Token colado (termina em …'+k.token.slice(-4)+'). Agora toque em "Salvar e ligar".','ok');else rsSay(k.err,'err')};
+ $('rsGo').onclick=async()=>{if(RS.busy)return;const k=J3Remote.checkToken($('rsTok').value);if(!k.ok){rsSay(k.err,'err');return}
+  RS.busy=true;rsPaint();
+  try{const old=RMT.loadCfg(),mins=+$('rmMin').value||(old&&old.minutes)||30;
+   if(RMT.status().on){rmaSet({on:false});RMT.stop('token trocado no celular')}
+   const r=RMT.saveCfg(old?old.repo:J3Remote.DEFAULT_REPO,k.token,mins);$('rsTok').value='';$('rsTok').type='password';rsEyePaint();
+   if(!r.ok){rsSay(r.err,'err');return}
+   RS.swap=false;try{$('rmTok').value='';$('rmTok').placeholder='token guardado neste celular (termina em '+k.token.slice(-4)+')'}catch(e){}
+   rsSay('Token salvo. Ligando…');
+   const s=await RMT.start(mins);
+   if(s.ok){wake(true);rsSay('Pronto: Claude remoto ligado. Pode fechar esta janela (deixe o app aberto).','ok')}
+   else rsSay('Token salvo, mas não liguei: '+s.msg,'err')}
+  catch(e){rsSay('Erro: '+((e&&e.message)||e),'err')}
+  finally{RS.busy=false;try{ui&&ui.render()}catch(e){}paint();rsPaint()}};
+ $('rsOn').onclick=async()=>{if(RS.busy)return;const st=RMT.status();
+  if(st.on){$('rmBannerStop').onclick();rsSay('Claude remoto desligado.','ok');rsPaint();return}
+  RS.busy=true;rsPaint();rsSay('Ligando…');
+  try{const s=await RMT.start(+$('rmMin').value||undefined);if(s.ok){wake(true);rsSay('Pronto: Claude remoto ligado. Pode fechar esta janela (deixe o app aberto).','ok')}else rsSay('Não liguei: '+s.msg,'err')}
+  catch(e){rsSay('Erro: '+((e&&e.message)||e),'err')}
+  finally{RS.busy=false;try{ui&&ui.render()}catch(e){}paint();rsPaint()}};
+ $('rsSwap').onclick=()=>{RS.swap=true;RS.delArm=0;$('rsTok').value='';rsSay('Cole o token novo e toque em "Salvar e ligar".');rsPaint()};
+ $('rsCancelSwap').onclick=()=>{RS.swap=false;$('rsTok').value='';rsSay('');rsPaint()};
+ $('rsDel').onclick=()=>{if(!RS.delArm){RS.delArm=Date.now();rsPaint();return}RS.delArm=0;$('rmWipe').onclick();rsSay('Token apagado deste celular. Para cancelar de vez, apague também no GitHub.','ok');rsPaint()};
+ $('rsClose').onclick=()=>rsClose();
+ try{$('rmSheet').onclick=ev=>{if(ev&&ev.target&&ev.target.id==='rmSheet')rsClose()}}catch(e){} /* toque fora da caixa fecha */
+ $('rmHomeCard').onclick=()=>rsOpen();
+ $('sdR').onclick=ev=>{try{ev&&ev.stopPropagation&&ev.stopPropagation()}catch(e){}rsOpen()};
+ $('rmTile').onclick=ev=>{try{ev&&ev.stopPropagation&&ev.stopPropagation()}catch(e){}rsOpen()};
+ try{$('rmFirstSheet').onclick=ev=>{try{ev&&ev.stopPropagation&&ev.stopPropagation()}catch(e){}rsOpen()}}catch(e){}
+ function rsHash(){try{const L=globalThis.location;if(L&&/^#remoto$/i.test(L.hash||''))rsOpen()}catch(e){}}
+ try{globalThis.addEventListener?.('hashchange',rsHash)}catch(e){}
+ try{document.addEventListener?.('keydown',ev=>{if(ev&&ev.key==='Escape'&&!$('rmSheet').hidden)rsClose()})}catch(e){}
+ globalThis.__rs={open:rsOpen,close:rsClose,paint:rsPaint,home:rsHome,hash:rsHash};
+ rsHash();
  try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&RMT.status().on)wake(true)})}catch(e){}
  /* v0.9.6: religar sozinho (ao abrir o app e depois de reconectar o adaptador), se há token e a dona não parou pelo botão vermelho.
     Pedidos criados antes de religar continuam ignorados (sessionStart novo a cada start). */
  let rmRes={busy:false,last:0,conn:null};
- async function rmResume(why){const st=RMT.status();if(rmRes.busy||st.on||!st.configured||!rmaGet().on)return false;
+ async function rmResume(why){const st=RMT.status();if(rmRes.busy||st.on||!st.configured||st.authBad||!rmaGet().on)return false;
   if(rmRes.last&&Date.now()-rmRes.last<60000)return false;rmRes.busy=true;rmRes.last=Date.now();
   try{const r=await RMT.start(+$('rmMin').value||undefined);
    if(r.ok){addEvent('Modo remoto religado sozinho ('+why+')');wake(true);try{$('rmMsg').textContent=r.msg+' (religado sozinho: '+why+')';$('rmMsg').className='ok'}catch(e){}}
