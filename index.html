@@ -199,6 +199,7 @@ details.adv>section>h2{display:none}
 </div>
 <div class="row" style="margin-top:10px"><button id="bDisc" disabled>Desconectar</button><span id="proto" class="mut"></span></div>
 </section>
+<button class="advbtn" data-go="ele"><span class="ic" aria-hidden="true">&#9889;</span>Teste elétrico e sensores<small>Tensões da bateria e da central, mau contato (chacoalho), diário da luz do óleo, alternador. Só lê.</small></button>
 <button class="advbtn" data-go="adv">Avançado<small>Teste da central, óleo, modo seguro, modo remoto, prontuário, privacidade, console</small></button>
 </div>
 <p class="mut foot"><span class="appver"></span> · <span id="updNote">Atualizações: conferindo…</span> · <button class="lnk" data-goel="termsSec">Termos de uso</button> · <button class="lnk" id="bOnbOpen2">Como usar</button></p>
@@ -299,6 +300,10 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <div id="ffBox"></div>
 <p class="mut" style="margin-top:10px">O app procura uma causa comum entre os códigos (fio, terra, alimentação) sozinho quando você lê. <button class="lnk" data-goel="patCard">Ver a análise de padrão</button></p>
 </section>
+</div>
+<div class="view" id="v_ele" hidden>
+<div class="vbar"><button class="back" data-go="home" aria-label="Voltar ao início">&larr; Início</button><h2>Teste elétrico e sensores</h2></div>
+<div id="eleRoot"></div>
 </div>
 <div class="view" id="v_adv" hidden>
 <div class="vbar"><button class="back" data-go="home" aria-label="Voltar ao início">&larr; Início</button><h2>Avançado</h2></div>
@@ -1168,8 +1173,1072 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 });
 
 </script>
+<script id="j3eletrico">
+/* J3 Eletrico — "Teste elétrico e sensores" para o J3 Diag (JAC J3 1.4 16V VVT, central Delphi, linha K / KWP2000).
+ * Módulo autocontido (sem bibliotecas). Funciona no navegador (window.J3Eletrico) e no Node (testes: module.exports).
+ *
+ * SOMENTE LEITURA. Os únicos pedidos que este módulo faz ao adaptador são:
+ *   - "ATRV"  (o adaptador mede a tensão do pino 16 do conector OBD = alimentação da bateria; não passa pela linha K)
+ *   - "01XX"  (modo 01, leitura de valores ao vivo; XX = 2 dígitos hex)
+ * Nada de apagar códigos (04), atuadores (08), gravação, AT de configuração ou texto livre. A guarda SAFE_CMD recusa o resto.
+ *
+ * Ritmo: pedidos OBD passam por um Pacer próprio (intervalo >= 60 ms depois da resposta e >= 167 ms entre inícios
+ * = no máximo 6 pedidos/s), além do ritmo que o próprio app já aplica em cmd(). ATRV tem limite próprio (<= 10/s).
+ *
+ * O que é REAL e o que é ESTIMADO:
+ *   real     : ATRV (tensão no conector), PID 42 (tensão que a central diz receber), rpm, °C, kPa, %, sondas lambda (PIDs 14..1B).
+ *   estimado : tensão dos sensores calculada a partir de %, kPa e °C (curvas genéricas, ver CONSTANTES abaixo),
+ *              diferença ATRV − PID 42 como "queda na alimentação/massa da central", padrões do diário da luz do óleo,
+ *              variação do alternador (o ATRV é lento e arredondado em 0,1 V: não enxerga o ripple de verdade).
+ */
+(function (root, factory) {
+  const M = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = M; else root.J3Eletrico = M;
+})(typeof self !== 'undefined' ? self : this, function (root) {
+  'use strict';
+
+  const VERSION = '0.1.0';
+  const KEY = 'j3diag_ele_v1'; /* começa com j3diag_: o "Apagar meus dados" do app já apaga */
+
+  /* ===================================================================== utilidades */
+  const isNum = x => typeof x === 'number' && isFinite(x);
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const rnd = (x, d = 2) => (isNum(x) ? Math.round(x * Math.pow(10, d)) / Math.pow(10, d) : null);
+  const med = a => { const s = a.filter(isNum).slice().sort((x, y) => x - y); if (!s.length) return null; const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const mean = a => { const s = a.filter(isNum); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : null; };
+  const std = a => { const s = a.filter(isNum); if (s.length < 2) return null; const m = mean(s); return Math.sqrt(s.reduce((x, y) => x + (y - m) * (y - m), 0) / (s.length - 1)); };
+  const hex2 = n => n.toString(16).toUpperCase().padStart(2, '0');
+  const escH = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtV = (v, d = 2) => (isNum(v) ? v.toFixed(d).replace('.', ',') + ' V' : '—');
+  const fmtN = (v, d = 0) => (isNum(v) ? v.toFixed(d).replace('.', ',') : '—');
+
+  /* ===================================================================== guarda de segurança */
+  const SAFE_CMD = /^(ATRV|01[0-9A-F]{2})$/;
+  function assertSafe(c) {
+    const s = String(c == null ? '' : c).trim().toUpperCase().replace(/\s/g, '');
+    if (!SAFE_CMD.test(s)) throw new Error('comando recusado pelo módulo elétrico (só leitura): ' + s);
+    return s;
+  }
+
+  /* ===================================================================== CONSTANTES (suposições documentadas) */
+  const VREF = 5.0; /* referência de 5 V dos sensores (suposição: valor nominal; na prática 4,9–5,1 V) */
+  /* MAP: transferência linear genérica estilo Delphi 1 bar: 10 kPa ≈ 0,20 V e 105 kPa ≈ 4,70 V.
+   * Resultado: ~4,5 V com o motor desligado (pressão do ar) e ~1,0–1,5 V em marcha lenta. APROXIMADO. */
+  const MAP_T = { kpaLo: 10, vLo: 0.2, kpaHi: 105, vHi: 4.7 };
+  /* NTC (água e ar): tabela genérica de sensor Delphi/GM (°C → Ω), interpolação logarítmica; resistor de pull-up
+   * de ~2,49 kΩ para 5 V dentro da central. Várias centrais Delphi trocam o pull-up quando esquenta (duas faixas):
+   * por isso o valor quente pode diferir bastante. APROXIMADO. */
+  const NTC_TABLE = [[-40, 100700], [-30, 52700], [-20, 28680], [-10, 16180], [0, 9420], [10, 5670], [20, 3520], [25, 2796], [30, 2238],
+    [40, 1459], [50, 973], [60, 667], [70, 467], [80, 332], [90, 241], [100, 177]];
+  const NTC_PULLUP = 2490;
+
+  /* ===================================================================== conversões */
+  function pctToVolts(pct, vref = VREF) { return isNum(pct) ? clamp(pct, 0, 100) / 100 * vref : null; }
+  function voltsToPct(v, vref = VREF) { return isNum(v) ? clamp(v / vref * 100, 0, 100) : null; }
+  function mapKpaToVolts(kpa) {
+    if (!isNum(kpa)) return null;
+    const k = (MAP_T.vHi - MAP_T.vLo) / (MAP_T.kpaHi - MAP_T.kpaLo);
+    return clamp(MAP_T.vLo + (kpa - MAP_T.kpaLo) * k, 0, VREF);
+  }
+  function mapVoltsToKpa(v) {
+    if (!isNum(v)) return null;
+    const k = (MAP_T.vHi - MAP_T.vLo) / (MAP_T.kpaHi - MAP_T.kpaLo);
+    return MAP_T.kpaLo + (v - MAP_T.vLo) / k;
+  }
+  function ntcOhms(t) {
+    if (!isNum(t)) return null;
+    const T = NTC_TABLE;
+    let i = 0;
+    if (t <= T[0][0]) i = 0; else if (t >= T[T.length - 1][0]) i = T.length - 2;
+    else { while (i < T.length - 2 && t > T[i + 1][0]) i++; }
+    const [t0, r0] = T[i], [t1, r1] = T[i + 1];
+    const f = (t - t0) / (t1 - t0);
+    return Math.exp(Math.log(r0) + f * (Math.log(r1) - Math.log(r0))); /* extrapola nas pontas pela mesma inclinação */
+  }
+  function ntcVolts(t, pull = NTC_PULLUP, vref = VREF) { const r = ntcOhms(t); return r == null ? null : vref * r / (r + pull); }
+  function ntcVoltsToTemp(v, pull = NTC_PULLUP, vref = VREF) {
+    if (!isNum(v) || v <= 0 || v >= vref) return null;
+    const r = pull * v / (vref - v), lr = Math.log(r), T = NTC_TABLE;
+    let i = 0;
+    if (r >= T[0][1]) i = 0; else if (r <= T[T.length - 1][1]) i = T.length - 2;
+    else { while (i < T.length - 2 && r < T[i + 1][1]) i++; }
+    const [t0, r0] = T[i], [t1, r1] = T[i + 1];
+    return t0 + (lr - Math.log(r0)) / (Math.log(r1) - Math.log(r0)) * (t1 - t0);
+  }
+
+  /* ===================================================================== PIDs */
+  const pct = b => (b.length >= 1 ? b[0] * 100 / 255 : null);
+  const O2N = { '14': 'Sonda B1S1 (antes do catalisador)', '15': 'Sonda B1S2 (depois do catalisador)', '16': 'Sonda B1S3', '17': 'Sonda B1S4', '18': 'Sonda B2S1', '19': 'Sonda B2S2', '1A': 'Sonda B2S3', '1B': 'Sonda B2S4' };
+  const PID_INFO = {
+    '0C': { n: 'Rotação', u: 'rpm', d: 0, f: b => (b.length >= 2 ? (b[0] * 256 + b[1]) / 4 : null) },
+    '0D': { n: 'Velocidade', u: 'km/h', d: 0, f: b => (b.length >= 1 ? b[0] : null) },
+    '05': { n: 'Temperatura da água', u: '°C', d: 0, f: b => (b.length >= 1 ? b[0] - 40 : null), kind: 'ntc' },
+    '0F': { n: 'Temperatura do ar admitido', u: '°C', d: 0, f: b => (b.length >= 1 ? b[0] - 40 : null), kind: 'ntc' },
+    '0B': { n: 'Pressão do coletor (MAP)', u: 'kPa', d: 0, f: b => (b.length >= 1 ? b[0] : null), kind: 'map' },
+    '11': { n: 'Borboleta (TPS)', u: '%', d: 1, f: pct, kind: 'pct' },
+    '47': { n: 'Borboleta B (TPS 2)', u: '%', d: 1, f: pct, kind: 'pct' },
+    '48': { n: 'Borboleta C', u: '%', d: 1, f: pct, kind: 'pct' },
+    '49': { n: 'Pedal D (sensor 1)', u: '%', d: 1, f: pct, kind: 'pct' },
+    '4A': { n: 'Pedal E (sensor 2)', u: '%', d: 1, f: pct, kind: 'pct' },
+    '4B': { n: 'Pedal F', u: '%', d: 1, f: pct, kind: 'pct' },
+    '06': { n: 'Correção curta (STFT)', u: '%', d: 1, f: b => (b.length >= 1 ? b[0] / 1.28 - 100 : null) },
+    '42': { n: 'Tensão na central', u: 'V', d: 2, f: b => (b.length >= 2 ? (b[0] * 256 + b[1]) / 1000 : null) },
+    '1F': { n: 'Tempo desde a partida', u: 's', d: 0, f: b => (b.length >= 2 ? b[0] * 256 + b[1] : null) }
+  };
+  for (const k of Object.keys(O2N)) PID_INFO[k] = { n: O2N[k], u: 'V', d: 3, f: b => (b.length >= 1 ? b[0] / 200 : null), kind: 'o2' };
+
+  function decodePid(p, bytes) {
+    p = String(p).toUpperCase();
+    const I = PID_INFO[p];
+    if (!I || !Array.isArray(bytes) || !bytes.length) return null;
+    if (bytes.some(x => !isNum(x) || x < 0 || x > 255)) return null;
+    const v = I.f(bytes);
+    return isNum(v) ? v : null;
+  }
+  /* resposta crua do ELM (linhas) → bytes do PID (aceita espaços, cabeçalho K "48 6B 11", "SEARCHING...", "BUS INIT: ...OK") */
+  function parsePidResponse(p, lines) {
+    p = String(p).toUpperCase();
+    const want = '41' + p;
+    const arr = Array.isArray(lines) ? lines : String(lines || '').split(/[\r\n]+/);
+    for (let l of arr) {
+      l = String(l).replace(/SEARCHING\.*|BUS\s*INIT:?\s*\.*\s*(OK)?/ig, '').replace(/^[0-9A-F]{1,2}:/i, '').replace(/\s/g, '').toUpperCase();
+      if (!/^[0-9A-F]+$/.test(l)) continue;
+      let i = -1;
+      for (let k = 0; k + want.length <= l.length; k += 2) if (l.substr(k, want.length) === want) { i = k; break; }
+      if (i < 0) continue;
+      const d = l.slice(i + 4), b = [];
+      for (let k = 0; k + 1 < d.length; k += 2) b.push(parseInt(d.substr(k, 2), 16));
+      if (b.length) return b;
+    }
+    return null;
+  }
+  function parseAtrv(lines) {
+    const s = Array.isArray(lines) ? lines.join(' ') : String(lines == null ? '' : lines);
+    if (/\?|NO DATA|ERRO|TIMEOUT/i.test(s) && !/\d\s*V/i.test(s)) return null;
+    const m = s.match(/(\d{1,2}(?:[.,]\d{1,2})?)\s*V/i);
+    if (!m) return null;
+    const v = parseFloat(m[1].replace(',', '.'));
+    return v > 0 && v < 30 ? v : null;
+  }
+  /* bitmap de suporte: base '00' | '20' | '40', 4 bytes → conjunto de PIDs 'XX' */
+  function parseSupportBitmap(base, bytes, set) {
+    set = set || new Set();
+    if (!Array.isArray(bytes) || bytes.length < 4) return set;
+    const b0 = parseInt(base, 16);
+    bytes.slice(0, 4).forEach((x, i) => { for (let j = 0; j < 8; j++) if (x & (0x80 >> j)) set.add(hex2(b0 + i * 8 + j + 1)); });
+    return set;
+  }
+  async function readSupport(reader) {
+    const set = new Set(); let ok = false;
+    for (const base of ['00', '20', '40']) {
+      const b = await reader.raw(base);
+      if (!b || b.length < 4) break;
+      ok = true; parseSupportBitmap(base, b, set);
+      if (!set.has(hex2(parseInt(base, 16) + 0x20))) break;
+    }
+    return { set, ok };
+  }
+
+  /* ===================================================================== (a) alimentação/massa da central */
+  const SUPPLY_TH = { att: 0.5, bad: 1.0 };
+  function supplyCheck(atrv, ecu) {
+    if (!isNum(atrv)) return { level: 'sem', diff: null, txt: 'Sem leitura de tensão do adaptador (ATRV).' };
+    if (ecu === undefined || ecu === 'ns') return { level: 'ns', diff: null, txt: 'A central deste carro não informa a própria tensão (PID 42 não suportado). Sem ela não dá para calcular a queda até a central: use um multímetro entre o pino de alimentação da central e a bateria.' };
+    if (!isNum(ecu)) return { level: 'sem', diff: null, txt: 'A central não respondeu a tensão agora (sem resposta ao PID 42).' };
+    return classifyDiff(atrv - ecu);
+  }
+  function classifyDiff(diff) {
+    if (diff < -SUPPLY_TH.att) return { level: 'estranho', diff, txt: 'A central lê MAIS que o adaptador. Isso costuma ser erro de calibração do adaptador (clones erram 0,2–0,5 V). Compare o ATRV com um multímetro na bateria.' };
+    if (diff > SUPPLY_TH.bad) return { level: 'bad', diff, txt: 'Diferença acima de 1,0 V (estimado): problema de massa ou de alimentação da central provável — terminal ou cabo de massa do motor/carroceria, relé principal, fusível ou conector da central oxidado.' };
+    if (diff > SUPPLY_TH.att) return { level: 'att', diff, txt: 'Diferença acima de 0,5 V (estimado): atenção. Pode ser mau contato na massa ou na alimentação da central — ou só o jeito desta central medir (algumas leem depois de um diodo interno e mostram 0,3–0,7 V a menos mesmo com tudo bom). O que mais pesa é a diferença AUMENTAR com faróis/ventoinha ligados ou ao balançar a massa.' };
+    return { level: 'ok', diff, txt: 'Diferença pequena (estimado): alimentação e massa da central parecem boas.' };
+  }
+  /* série: usa a mediana dos pares (ATRV lido logo antes do 42) para não confundir com variação no tempo */
+  function supplySeries(pairs) {
+    const d = (pairs || []).filter(p => p && isNum(p.atrv) && isNum(p.ecu));
+    if (!d.length) return null;
+    const diffs = d.map(p => p.atrv - p.ecu);
+    const r = classifyDiff(med(diffs));
+    r.n = d.length; r.maxDiff = Math.max(...diffs);
+    return r;
+  }
+
+  /* ===================================================================== (b) tensões estimadas dos sensores */
+  function sensorVolts(p, val) {
+    p = String(p).toUpperCase(); const I = PID_INFO[p];
+    if (!I || !isNum(val)) return null;
+    if (I.kind === 'pct') return { v: pctToVolts(val), est: true, nota: 'estimado: % × 5,0 V' };
+    if (I.kind === 'map') return { v: mapKpaToVolts(val), est: true, nota: 'aproximado: curva linear genérica (10 kPa≈0,2 V; 105 kPa≈4,7 V)' };
+    if (I.kind === 'ntc') return { v: ntcVolts(val), est: true, nota: 'aproximado: NTC genérico com pull-up de 2,49 kΩ para 5 V' };
+    if (I.kind === 'o2') return { v: val, est: false, nota: 'real (lido da central)' };
+    if (p === '42') return { v: val, est: false, nota: 'real (lido da central)' };
+    return null;
+  }
+  function sensorHint(p, val, ctx) {
+    p = String(p).toUpperCase(); ctx = ctx || {};
+    const running = isNum(ctx.rpm) && ctx.rpm >= 400;
+    if (p === '11' || p === '47' || p === '48') { const v = pctToVolts(val); if (!isNum(v)) return ''; if (v < 0.2) return 'muito baixo: fio de sinal aberto/em curto com massa?'; if (v > 4.8) return 'muito alto: sinal em curto com 5 V ou massa do sensor aberta?'; return ''; }
+    if (p === '49' || p === '4A' || p === '4B') { const v = pctToVolts(val); if (!isNum(v)) return ''; if (v < 0.2) return 'muito baixo: fio do pedal aberto?'; if (v > 4.8) return 'muito alto: massa do pedal aberta?'; return ''; }
+    if (p === '0B') { if (!running && isNum(val) && (val < 85 || val > 106)) return 'motor parado: deveria ser ~pressão do ar (90–102 kPa)'; if (running && val > 80 && isNum(ctx.tps) && ctx.tps < 5) return 'alto demais em marcha lenta: entrada de ar falsa ou sensor/mangueira'; return ''; }
+    if (p === '05' || p === '0F') { if (val <= -39) return '−40 °C = fio do sensor aberto (desconectado)'; if (val >= 139) return 'valor máximo = fio do sensor em curto com massa'; return ''; }
+    if (p === '14') { if (running && isNum(ctx.ect) && ctx.ect > 75) return 'deve oscilar entre ~0,1 e ~0,9 V em marcha lenta quente'; return ''; }
+    if (p === '15') return 'depois do catalisador costuma ficar estável (~0,5–0,8 V)';
+    return '';
+  }
+
+  /* ===================================================================== (c) vigia do 5 V */
+  /* Suposição: TPS, pedal e MAP dividem a mesma referência de 5 V (na Delphi do J3 isso NÃO foi confirmado pelo esquema elétrico;
+   * a P0651 = "referência de 5 V B" indica que existe mais de um circuito). Por isso o aviso fala em "possível". */
+  const V5_GROUP = ['11', '47', '48', '49', '4A', '4B', '0B'];
+  const V5_TH = { '11': 4, '47': 4, '48': 4, '49': 4, '4A': 4, '4B': 4, '0B': 8 }; /* % (≈0,2 V) e kPa (≈0,4 V) */
+  const isPedal = k => k === '49' || k === '4A' || k === '4B';
+  const isThr = k => k === '11' || k === '47' || k === '48';
+  class Vigia5V {
+    constructor(o) {
+      o = o || {};
+      this.win = o.win || 1500; this.wait = o.wait || 1200; this.rpmCalm = o.rpmCalm || 150; this.maxAge = o.maxAge || 2500;
+      this.prev = {}; this.jumps = []; this.rpm = []; this.cands = []; this.events = []; this.lastFlagT = -1e12; this.ambig = 0;
+    }
+    feed(s) { /* s = { t, '0C': rpm, '11': %, '49': %, '0B': kPa, ... } (uma ou várias chaves) */
+      const out = [];
+      if (!s || !isNum(s.t)) return out;
+      const t = s.t;
+      if (isNum(s['0C'])) { this.rpm.push({ t, v: s['0C'] }); while (this.rpm.length && this.rpm[0].t < t - 6000) this.rpm.shift(); }
+      for (const k of V5_GROUP) {
+        if (!isNum(s[k])) continue;
+        const p = this.prev[k];
+        if (p && t - p.t <= this.maxAge) { const d = s[k] - p.v; if (Math.abs(d) >= V5_TH[k]) this.jumps.push({ k, d, t, from: p.v, to: s[k] }); }
+        this.prev[k] = { t, v: s[k] };
+      }
+      while (this.jumps.length && this.jumps[0].t < t - this.win) this.jumps.shift();
+      const ks = [...new Set(this.jumps.map(j => j.k))];
+      if (ks.length >= 2 && t - this.lastFlagT > this.win && !this.cands.some(c => t - c.t < this.win)) {
+        this.cands.push({ t, jumps: this.jumps.slice(), rpm0: this.rpmAt(t - this.win) });
+      }
+      for (const c of this.cands.slice()) {
+        if (t - c.t < this.wait) continue;
+        this.cands.splice(this.cands.indexOf(c), 1);
+        const r = this.judge(c, t);
+        if (r) { this.events.push(r); out.push(r); if (r.level !== 'ambiguo') this.lastFlagT = c.t; else this.ambig++; }
+        this.jumps = this.jumps.filter(j => j.t > t); /* saltos deste episódio (inclusive a volta ao normal) já foram julgados */
+      }
+      return out;
+    }
+    rpmAt(t) { let v = null; for (const r of this.rpm) { if (r.t <= t) v = r.v; else break; } return v; }
+    judge(c, now) {
+      const rs = this.rpm.filter(r => r.t >= c.t - this.win && r.t <= now).map(r => r.v);
+      const running = rs.length ? med(rs) >= 400 : false;
+      const range = rs.length ? Math.max(...rs) - Math.min(...rs) : 0;
+      const ks = [...new Set(c.jumps.map(j => j.k))];
+      const dir = k => Math.sign(c.jumps.filter(j => j.k === k).reduce((a, j) => a + j.d, 0));
+      const onlyDriver = ks.every(k => isPedal(k) || isThr(k));
+      const pedK = ks.filter(isPedal), thrK = ks.filter(isThr);
+      const sameDir = ks.every(k => dir(k) === dir(ks[0]));
+      const oppositePT = pedK.length && thrK.length && dir(pedK[0]) !== dir(thrK[0]);
+      const pedalsDisagree = pedK.length >= 2 && dir(pedK[0]) !== dir(pedK[1]);
+      const mapIn = ks.includes('0B');
+      const base = { t: c.t, sensores: ks, saltos: c.jumps.map(j => ({ k: j.k, de: rnd(j.from, 1), para: rnd(j.to, 1) })), rpm_variou: rnd(range, 0), motor: running ? 'ligado' : 'desligado' };
+      if (pedalsDisagree) return Object.assign(base, { level: 'alerta', txt: 'Os dois sensores do pedal saltaram em sentidos opostos — possível queda na referência de 5 V ou fio do pedal com mau contato (estimado).' });
+      if (range >= this.rpmCalm) return Object.assign(base, { level: 'ambiguo', txt: 'A rotação mudou junto: provavelmente aceleração, desaceleração ou partida normal.' });
+      if (oppositePT) return Object.assign(base, { level: 'alerta', txt: 'Pedal e borboleta saltaram em sentidos opostos sem a rotação mudar — possível queda na referência de 5 V ou fio com mau contato (estimado).' });
+      if (onlyDriver && sameDir && !running) return Object.assign(base, { level: 'ambiguo', txt: 'Pedal e borboleta mudaram juntos com o motor desligado: pode ser só o pé no pedal.' });
+      return Object.assign(base, { level: 'alerta', txt: 'Possível queda na referência de 5 V: ' + ks.length + ' sensores saltaram juntos sem motivo de rotação/pedal (estimado).' });
+    }
+    summary() { const a = this.events.filter(e => e.level === 'alerta'); return { alertas: a.length, ambiguos: this.ambig, ultimos: a.slice(-10) }; }
+  }
+
+  /* ===================================================================== (d) teste do chacoalho */
+  const SECTIONS = [
+    { id: 'parado', n: 'Sem mexer em nada (referência)', dica: 'Fique uns 20 segundos sem tocar em nada. Isso mostra o "normal" do carro para comparar.' },
+    { id: 'bobinas', n: 'Bobinas e conector amarelo do GNV', dica: 'Mexa só nos conectores de baixa tensão (plugues de 2–3 fios), segurando pelo plástico. NUNCA toque em bobina ou cabo de vela com o motor ligado.' },
+    { id: 'fase', n: 'Sensor de fase (lado da bateria)', dica: 'Balance o conector e o fio do sensor de fase, perto do cabeçote, do lado da bateria.' },
+    { id: 'rotacao', n: 'Sensor de rotação (lado da correia)', dica: 'Cuidado com a correia: segure o fio longe dela, com a mão por trás. Mexa o conector com cuidado.' },
+    { id: 'borboleta', n: 'Corpo de borboleta', dica: 'Balance o conector do corpo de borboleta. Não ponha o dedo dentro da borboleta.' },
+    { id: 'pedal', n: 'Pedal do acelerador', dica: 'Mexa o conector do pedal (embaixo do painel) SEM pisar no pedal.' },
+    { id: 'massa', n: 'Massa no motor (terra)', dica: 'Balance o cabo de massa do motor para a carroceria e o terminal negativo da bateria.' },
+    { id: 'gnv', n: 'Chicote do GNV', dica: 'Balance o chicote do kit de gás: central do GNV, emendas e conectores perto dos bicos.' }
+  ];
+  const GL_TH = { rpmDrop: 80, rpmWin: 1000, vDip: 0.3, jump: { '05': 5, '0F': 5, '0B': 10, '11': 4, '06': 15 }, cooldown: 1500, vBaseN: 8 };
+  class GlitchDetector {
+    constructor(o) { this.th = Object.assign({}, GL_TH, o || {}); this.h = {}; this.lastT = {}; this.answered = {}; this.list = []; }
+    hist(k) { return this.h[k] || (this.h[k] = []); }
+    cool(kind, t) { const l = this.lastT[kind]; if (l != null && t - l < this.th.cooldown) return false; this.lastT[kind] = t; return true; }
+    /* uma leitura: k = '0C' | 'ATRV' | '42' | ..., v = número ou null (sem resposta) */
+    feed(t, k, v) {
+      k = String(k).toUpperCase();
+      let g = null;
+      const H = this.hist(k);
+      if (v == null || !isNum(v)) {
+        if (this.answered[k] && this.cool('sem_' + k, t)) g = { t, kind: 'sem_resposta', k, txt: (k === 'ATRV' ? 'o adaptador não leu a tensão' : nome(k) + ' sem resposta') };
+        if (g) this.list.push(g);
+        return g;
+      }
+      this.answered[k] = true;
+      if (k === '0C') {
+        const prior = H.filter(x => x.t >= t - this.th.rpmWin && x.t < t);
+        const thr = this.hist('11').filter(x => x.t >= t - 1500);
+        const thrDrop = thr.length >= 2 && (Math.max(...thr.map(x => x.v)) - thr[thr.length - 1].v) > 2;
+        if (prior.length && !thrDrop) {
+          const ref = Math.max(...prior.map(x => x.v));
+          if (ref - v > this.th.rpmDrop && ref >= 400 && this.cool('rpm', t)) g = { t, kind: 'rpm', k, de: ref, para: v, txt: 'rotação caiu ' + Math.round(ref - v) + ' rpm' + (v < 300 ? ' (motor quase apagou)' : '') };
+        }
+      } else if (k === 'ATRV' || k === '42') {
+        const base = med(H.filter(x => x.t >= t - 6000).slice(-this.th.vBaseN).map(x => x.v));
+        if (base != null && H.length >= 3 && base - v >= this.th.vDip && this.cool('v_' + k, t)) g = { t, kind: k === 'ATRV' ? 'tensao' : 'tensao_central', k, de: rnd(base), para: v, txt: (k === 'ATRV' ? 'tensão da bateria' : 'tensão na central') + ' caiu ' + (base - v).toFixed(2).replace('.', ',') + ' V' };
+      } else if (this.th.jump[k] != null) {
+        const p = H[H.length - 1];
+        if (p && t - p.t <= 3000 && Math.abs(v - p.v) >= this.th.jump[k] && this.cool('j_' + k, t)) g = { t, kind: 'salto', k, de: p.v, para: v, txt: nome(k) + ' saltou de ' + fmtN(p.v, 1) + ' para ' + fmtN(v, 1) };
+      }
+      H.push({ t, v }); while (H.length && H[0].t < t - 10000) H.shift();
+      if (g) this.list.push(g);
+      return g;
+    }
+  }
+  function nome(k) { k = String(k).toUpperCase(); return k === 'ATRV' ? 'Bateria (conector)' : PID_INFO[k] ? PID_INFO[k].n : 'PID ' + k; }
+
+  class WiggleSession {
+    constructor(sections) { this.sections = sections || SECTIONS; this.cur = null; this.curT = null; this.time = {}; this.glitches = []; this.t0 = null; this.tEnd = null; }
+    setSection(id, t) {
+      if (this.t0 == null) this.t0 = t;
+      if (this.cur != null && this.curT != null) this.time[this.cur] = (this.time[this.cur] || 0) + Math.max(0, t - this.curT);
+      this.cur = id; this.curT = t;
+    }
+    addGlitch(g) { const x = Object.assign({}, g, { secao: this.cur || 'nenhuma' }); this.glitches.push(x); return x; }
+    finish(t) { if (this.cur != null) this.setSection(null, t); this.cur = null; this.tEnd = t; }
+    summary() {
+      const S = this.sections;
+      const per = S.map(s => {
+        const ms = this.time[s.id] || 0, n = this.glitches.filter(g => g.secao === s.id).length;
+        const min = ms / 60000;
+        return { id: s.id, n: s.n, glitches: n, segundos: Math.round(ms / 1000), porMin: min > 0 ? rnd(n / min, 1) : null, tipos: [...new Set(this.glitches.filter(g => g.secao === s.id).map(g => g.kind))] };
+      });
+      const base = per.find(p => p.id === 'parado');
+      const baseRate = base && base.segundos >= 10 ? (base.porMin || 0) : null;
+      for (const p of per) {
+        if (p.id === 'parado') { p.veredito = p.segundos < 10 ? 'referência curta (faça pelo menos 20 s)' : p.glitches ? 'o carro já falha parado: o problema pode não ser de chicote' : 'normal parado'; continue; }
+        if (!p.segundos) { p.veredito = 'não testado'; continue; }
+        if (!p.glitches) { p.veredito = 'nada encontrado'; continue; }
+        const strong = p.glitches >= 2 && (baseRate == null || (p.porMin || 0) >= 2 * baseRate + 0.5);
+        p.veredito = strong ? 'SUSPEITO: falhou mexendo aqui' : p.glitches === 1 ? 'um susto só: repita este trecho' : 'falhas, mas o carro também falha parado';
+        p.suspeito = strong;
+      }
+      const rank = per.filter(p => p.id !== 'parado' && p.segundos > 0).sort((a, b) => (b.suspeito ? 1 : 0) - (a.suspeito ? 1 : 0) || b.glitches - a.glitches || (b.porMin || 0) - (a.porMin || 0));
+      return { secoes: per, ranking: rank, total: this.glitches.length, referencia_por_min: baseRate, glitches: this.glitches.slice(-60) };
+    }
+  }
+  /* ordem de leitura do chacoalho: rotação em todo pedido ímpar; ATRV (fora da linha K) a cada 2 pedidos */
+  function wiggleSchedule(sup) {
+    const has = p => !sup || sup.has(p);
+    const others = ['42', '0B', '11', '05', '14', '06'].filter(has);
+    const L = [];
+    if (!has('0C')) { for (const o of others) { L.push(o); L.push('ATRV'); } return L.length ? L : ['ATRV']; }
+    others.forEach((o, i) => { L.push('0C'); if (i % 2 === 0) L.push('ATRV'); L.push(o); });
+    if (!others.length) { L.push('0C'); L.push('ATRV'); }
+    return L;
+  }
+  function panelSchedule(sup, focus) {
+    const has = p => !sup || sup.has(p);
+    const fast = ['0C', '11', '49', '0B'].filter(has);
+    const slow = focus ? [] : ['42', '47', '48', '4A', '4B', '05', '0F', '14', '15', '16', '17', '18', '19', '1A', '1B', '0D', '06'].filter(has);
+    const L = [];
+    if (!slow.length) { L.push(...fast); L.push('ATRV'); return L; }
+    let fi = 0;
+    for (const s of slow) { if (fast.length) L.push(fast[fi++ % fast.length]); if (s === '42') L.push('ATRV'); L.push(s); }
+    L.push('ATRV');
+    return L;
+  }
+
+  /* ===================================================================== pacer e leitor (só leitura) */
+  class Pacer {
+    constructor(o) { o = o || {}; this.now = o.now || (() => Date.now()); this.sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms))); this.gap = o.gap != null ? o.gap : 60; this.minInt = o.minInt != null ? o.minInt : 167; this.lastTx = -1e12; this.lastRx = -1e12; }
+    async wait() { const w = Math.max(this.lastRx + this.gap, this.lastTx + this.minInt) - this.now(); if (w > 0) await this.sleep(w); this.lastTx = this.now(); }
+    done() { this.lastRx = this.now(); }
+  }
+  function makeReader(api, o) {
+    o = o || {};
+    const pacer = new Pacer({ now: o.now, sleep: o.sleep, gap: o.gap, minInt: o.minInt });
+    const vPacer = new Pacer({ now: o.now, sleep: o.sleep, gap: 0, minInt: o.atrvInt != null ? o.atrvInt : 100 });
+    const stats = { obd: 0, atrv: 0, nul: 0, nulRun: 0, lost: false, log: [] };
+    const stop = () => !!(o.shouldStop && o.shouldStop());
+    async function raw(p) {
+      p = String(p).toUpperCase();
+      const c = assertSafe('01' + p);
+      if (stop()) return null;
+      await pacer.wait();
+      const tx = pacer.now();
+      let b = null;
+      try {
+        if (typeof api.pid === 'function') b = await api.pid(p);
+        else if (typeof api.cmd === 'function') b = parsePidResponse(p, await api.cmd(c));
+      } catch (e) { b = null; }
+      finally { pacer.done(); }
+      stats.obd++; if (!(Array.isArray(b) && b.length)) { stats.nul++; stats.nulRun++; } else stats.nulRun = 0;
+      if (o.trace) stats.log.push({ c, tx, rx: pacer.now() });
+      return Array.isArray(b) && b.length ? b : null;
+    }
+    async function read(p) { const b = await raw(p); return b ? decodePid(p, b) : null; }
+    async function atrv() {
+      if (stop()) return null;
+      await vPacer.wait();
+      let v = null;
+      try {
+        if (typeof api.atrv === 'function') v = await api.atrv();
+        else if (typeof api.cmd === 'function') v = parseAtrv(await api.cmd(assertSafe('ATRV')));
+      } catch (e) { v = null; }
+      finally { vPacer.done(); }
+      stats.atrv++;
+      if (o.trace) stats.log.push({ c: 'ATRV', tx: vPacer.lastTx, rx: vPacer.now() });
+      return isNum(v) ? v : null;
+    }
+    async function get(k) { return k === 'ATRV' ? atrv() : read(k); }
+    return { raw, read, atrv, get, stats, pacer, stopped: stop };
+  }
+
+  /* laço genérico: percorre a agenda até shouldStop(); cada leitura vira {t,k,v} */
+  async function runLoop(reader, schedule, o) {
+    o = o || {};
+    const now = o.now || (() => Date.now());
+    const maxMs = o.maxMs || Infinity, t0 = now();
+    let i = 0, n = 0;
+    while (!(o.shouldStop && o.shouldStop()) && now() - t0 < maxMs) {
+      const k = schedule[i++ % schedule.length];
+      if (reader.stopped && reader.stopped()) break;
+      const v = await reader.get(k);
+      n++;
+      if (o.onRead) { try { o.onRead({ t: now(), k, v }); } catch (e) { } }
+      if (o.maxReads && n >= o.maxReads) break;
+      if (reader.stats && reader.stats.nulRun >= (o.maxNullRun || 12)) { reader.stats.lost = true; break; } /* a central parou de responder */
+    }
+    return n;
+  }
+
+  /* ===================================================================== (e) diário da luz do óleo */
+  const OIL_TAGS = { portas: 'junto com travar/destravar as portas', buraco: 'passou em buraco/lombada', curva: 'em curva, freada ou subida forte', lavagem: 'depois de chuva/lavagem' };
+  function oilEvent(kind, snap, extra) {
+    const s = snap || {};
+    return Object.assign({ t: isNum(s.t) ? s.t : Date.now(), tipo: kind, rpm: num(s.rpm), agua: num(s.ect), atrv: num(s.atrv), central: num(s.ecu), kmh: num(s.kmh), min_motor: num(s.minRun), comb: s.fuel || null, fonte: s.src || 'toque' }, extra || {});
+  }
+  const num = x => (isNum(x) ? x : null);
+  function oilCorrelate(events) {
+    const E = (events || []).filter(e => e && isNum(e.t)).slice().sort((a, b) => a.t - b.t);
+    const ons = E.filter(e => e.tipo === 'acendeu'), offs = E.filter(e => e.tipo === 'apagou'), tests = E.filter(e => e.tipo === 't1500');
+    let P = 0, El = 0; const pro = [], ele = [], obs = [];
+    const run = ons.filter(e => isNum(e.rpm) && e.rpm >= 400);
+    const keyOnly = ons.filter(e => isNum(e.rpm) && e.rpm < 400);
+    if (keyOnly.length) obs.push(keyOnly.length + ' vez(es) com o motor desligado: com a chave ligada e o motor parado a luz acende mesmo (normal).');
+    let hotIdle = 0, highRpm = 0, cold = 0, vdip = 0, tagE = 0, flick = 0, revOff = 0;
+    for (const e of run) {
+      if (isNum(e.agua) && e.agua >= 90 && e.rpm < 900) hotIdle++;
+      if (e.rpm >= 1500) highRpm++;
+      if (isNum(e.agua) && e.agua < 60) cold++;
+      if ((isNum(e.atrv) && e.atrv < 12.8) || (isNum(e.atrv) && isNum(e.central) && e.atrv - e.central > 0.8)) vdip++;
+      const tg = e.tags || [];
+      if (tg.includes('portas')) tagE += 2; else if (tg.includes('buraco') || tg.includes('lavagem')) tagE += 1;
+      const off = offs.find(o => o.t > e.t && o.t - e.t <= 120000);
+      if (off) {
+        if (isNum(off.rpm) && off.rpm >= e.rpm + 300) revOff++;
+        else if (off.t - e.t <= 5000 && isNum(off.rpm) && Math.abs(off.rpm - e.rpm) < 150) flick++;
+      }
+    }
+    if (hotIdle) { P += 2 * hotIdle; pro.push(hotIdle + 'x acendeu com o motor quente (≥ 90 °C) em marcha lenta (< 900 rpm)'); }
+    if (revOff) { P += 2 * revOff; pro.push(revOff + 'x apagou quando a rotação subiu'); }
+    const tOk = tests.filter(t => t.resultado === 'apagou'), tNo = tests.filter(t => t.resultado === 'nao_apagou');
+    if (tOk.length) { P += 3 * tOk.length; pro.push('teste dos 1.500 rpm: a luz apagou ao acelerar (' + tOk.length + 'x)'); }
+    if (tNo.length) { El += 1 * tNo.length; ele.push('teste dos 1.500 rpm: a luz NÃO apagou ao acelerar (' + tNo.length + 'x)'); }
+    if (highRpm) { El += 2 * highRpm; ele.push(highRpm + 'x acendeu com rotação alta (≥ 1.500 rpm)'); }
+    if (cold) { El += cold; ele.push(cold + 'x acendeu com o motor frio (< 60 °C), quando a pressão do óleo costuma ser mais alta'); }
+    if (vdip) { El += 2 * vdip; ele.push(vdip + 'x junto com queda de tensão'); }
+    if (tagE) { El += tagE; ele.push('aconteceu junto com portas, buraco ou chuva'); }
+    if (flick) { El += flick; ele.push(flick + 'x piscou e apagou em segundos sem mudar a rotação'); }
+    const nEv = run.length + tests.length;
+    let padrao, txt;
+    if (nEv < 3) { padrao = 'poucos'; txt = 'Ainda poucos registros (' + nEv + '). Registre pelo menos 3 vezes que a luz acender com o motor ligado (e faça o teste dos 1.500 rpm) para eu ver um padrão.'; }
+    else if (P >= El + 2) { padrao = 'pressao'; txt = 'Padrão parecido com PRESSÃO DE ÓLEO BAIXA: a luz aparece com o motor quente em marcha lenta e some quando a rotação sobe. Confira o nível do óleo hoje e faça o teste com manômetro antes de rodar muito.'; }
+    else if (El >= P + 2) { padrao = 'eletrico'; txt = 'Padrão parecido com problema ELÉTRICO (fio do interruptor de pressão encostando na massa, conector do interruptor ou massa ruim): a luz não segue a rotação/temperatura como seria esperado da pressão.'; }
+    else { padrao = 'misto'; txt = 'Os registros não apontam com clareza para um lado. Continue registrando e faça o teste dos 1.500 rpm.'; }
+    if (tNo.length) obs.push('Se a luz fica acesa mesmo a 1.500 rpm: pode ser pressão MUITO baixa ou o fio do interruptor em curto com a massa. Por segurança, desligue o motor e confira o nível do óleo antes de rodar.');
+    if (highRpm) obs.push('Luz em rotação alta/curvas também acontece com o nível de óleo baixo (o óleo "foge" da bomba). Confira a vareta com o carro no plano.');
+    return {
+      padrao, texto: txt, pontos_pressao: P, pontos_eletrico: El, a_favor_pressao: pro, a_favor_eletrico: ele, observacoes: obs,
+      registros: { acendeu: ons.length, apagou: offs.length, teste1500: tests.length },
+      aviso: 'O OBD NÃO mede a pressão do óleo: isto é só um padrão (estimado). O teste definitivo é um manômetro mecânico no lugar do interruptor de pressão, ou o módulo J3-OLEO.'
+    };
+  }
+  /* teste dos 1.500 rpm: rpm entre 1.300 e 1.800 por 5 s seguidos (tolera uma leitura fora) */
+  function t1500Progress(samples, o) {
+    o = o || {}; const lo = o.lo || 1300, hi = o.hi || 1800, need = o.need || 5000;
+    let start = null, held = 0, out = 0, maxHeld = 0;
+    for (const s of samples || []) {
+      if (!s || !isNum(s.t)) continue;
+      const inR = isNum(s.v) && s.v >= lo && s.v <= hi;
+      if (inR) { if (start == null) start = s.t; out = 0; held = s.t - start; }
+      else { out++; if (out >= 2) { start = null; held = 0; } }
+      maxHeld = Math.max(maxHeld, held);
+    }
+    return { held, ok: maxHeld >= need, falta: Math.max(0, need - held) };
+  }
+
+  /* ===================================================================== (f) olho no painel (câmera) */
+  function redScore(data, w, h, box) {
+    if (!data || !w || !h) return { red: 0, lum: 0, n: 0 };
+    const b = box || { x: 0, y: 0, w, h };
+    const x0 = clamp(Math.floor(b.x), 0, w - 1), y0 = clamp(Math.floor(b.y), 0, h - 1), x1 = clamp(Math.floor(b.x + b.w), x0 + 1, w), y1 = clamp(Math.floor(b.y + b.h), y0 + 1, h);
+    let red = 0, lum = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * w + x) * 4, r = data[i], g = data[i + 1], bl = data[i + 2];
+      lum += 0.299 * r + 0.587 * g + 0.114 * bl; n++;
+      if (r >= 140 && r >= 1.6 * g && r >= 1.6 * bl) red++;
+    }
+    return { red: n ? red / n : 0, lum: n ? lum / n / 255 : 0, n };
+  }
+  class LampDetector {
+    constructor(o) { o = o || {}; this.mode = o.mode || 'red'; this.need = o.need || 3; this.off = null; this.on = null; this.state = null; this.run = 0; this.cand = null; }
+    score(s) { return this.mode === 'red' ? s.red : s.lum; }
+    calibrate(which, s) { this[which === 'on' ? 'on' : 'off'] = this.score(s); }
+    thresholds() {
+      if (this.off == null) return null;
+      if (this.on != null && this.on > this.off) { const mid = (this.on + this.off) / 2, hy = (this.on - this.off) * 0.15; return { up: mid + hy, down: mid - hy }; }
+      return this.mode === 'red' ? { up: this.off + 0.06, down: this.off + 0.03 } : { up: this.off + 0.12, down: this.off + 0.06 };
+    }
+    feed(s, t) {
+      const th = this.thresholds(); if (!th) return null;
+      const v = this.score(s);
+      const want = v >= th.up ? 'acesa' : v <= th.down ? 'apagada' : null;
+      if (!want) { this.run = 0; this.cand = null; return null; }
+      if (this.state == null) { if (want === this.cand) this.run++; else { this.cand = want; this.run = 1; } if (this.run >= this.need) { this.state = want; this.run = 0; this.cand = null; } return null; }
+      if (want === this.state) { this.run = 0; this.cand = null; return null; }
+      if (want === this.cand) this.run++; else { this.cand = want; this.run = 1; }
+      if (this.run >= this.need) { this.state = want; this.run = 0; this.cand = null; return { t, estado: want, score: rnd(v, 3) }; }
+      return null;
+    }
+  }
+
+  /* ===================================================================== (g) bateria e alternador */
+  function rippleStats(vs, rpms) {
+    const V = (vs || []).filter(s => s && isNum(s.v)).map(s => s.v), R = (rpms || []).filter(s => s && isNum(s.v)).map(s => s.v);
+    const out = { n: V.length, media: rnd(mean(V)), min: V.length ? Math.min(...V) : null, max: V.length ? Math.max(...V) : null, desvio: rnd(std(V), 3), rpm_media: rnd(mean(R), 0), rpm_desvio: rnd(std(R), 0), estimado: true, itens: [] };
+    out.faixa = isNum(out.max) && isNum(out.min) ? rnd(out.max - out.min) : null;
+    const add = (lvl, txt) => out.itens.push({ lvl, txt });
+    if (V.length < 10) { out.nivel = 'poucos'; out.texto = 'Poucas leituras de tensão (' + V.length + '). Confira a conexão e repita.'; return out; }
+    if (isNum(out.rpm_media) && out.rpm_media < 400) { out.nivel = 'desligado'; out.texto = 'O motor parece desligado. Este teste é com o motor LIGADO em marcha lenta.'; return out; }
+    const m = out.media, sd = out.desvio || 0, rs = out.rpm_desvio, stable = rs == null || rs < 60;
+    if (m < 13.2) add('bad', 'Média abaixo de 13,2 V com o motor ligado: o alternador não está carregando direito (correia, alternador ou cabo).');
+    else if (m > 14.8) add('bad', 'Média acima de 14,8 V: regulador do alternador carregando demais.');
+    else add('ok', 'Média entre 13,2 e 14,8 V: carga dentro do normal.');
+    if (out.min < 12.5) add('att', 'A tensão caiu para ' + fmtV(out.min, 1) + ' com o motor ligado: mau contato (terminais, cabo do alternador, massa) ou alternador falhando.');
+    if (sd >= 0.15 && stable) add('att', 'Tensão variando bastante com a rotação estável: possível diodo/regulador do alternador ou mau contato no cabo do alternador ou na massa.');
+    else if (out.faixa >= 0.6 && stable) add('att', 'Picos de ' + fmtN(out.faixa, 1) + ' V com a rotação estável: confira terminais da bateria e a massa.');
+    else if (!stable) add('info', 'A rotação variou durante o teste; repita sem mexer no acelerador para avaliar melhor.');
+    out.nivel = out.itens.some(i => i.lvl === 'bad') ? 'bad' : out.itens.some(i => i.lvl === 'att') ? 'att' : 'ok';
+    out.texto = out.nivel === 'bad' ? 'Problema de carga provável (estimado).' : out.nivel === 'att' ? 'Carga com variação suspeita (estimado).' : stable ? 'Carga estável (estimado).' : 'Carga na faixa normal, mas a rotação variou: repita parado, sem acelerar (estimado).';
+    if (out.nivel === 'ok' && !stable) out.nivel = 'info';
+    out.limite = 'O adaptador mede devagar e arredonda em 0,1 V: isto vê oscilações lentas, não o "ripple" rápido de um diodo queimado. Para confirmar: multímetro em AC na bateria (acima de ~0,5 V AC é suspeito) ou teste de alternador na loja.';
+    return out;
+  }
+  function crankVerdict(rest, min, fails, after) {
+    const r = { repouso: rnd(rest), minima: rnd(min), depois: rnd(after), falhas: fails || 0, estimado: true };
+    if (!isNum(min)) { r.nivel = (fails || 0) >= 2 ? 'bad' : 'sem'; r.texto = (fails || 0) >= 2 ? 'O adaptador perdeu a comunicação na partida: a tensão deve ter caído muito (abaixo de ~8 V). Bateria fraca ou cabo/massa ruim (estimado).' : 'Não captei a partida.'; return r; }
+    if (min < 9.6) { r.nivel = 'bad'; r.texto = 'Mínima na partida de ' + fmtV(min, 1) + ' (abaixo de 9,6 V): bateria fraca ou cabos/massa com mau contato (estimado). Teste a bateria com carga numa loja.'; }
+    else if (min < 10.0) { r.nivel = 'att'; r.texto = 'Mínima de ' + fmtV(min, 1) + ': aceitável, no limite (estimado).'; }
+    else { r.nivel = 'ok'; r.texto = 'Mínima de ' + fmtV(min, 1) + ': a bateria aguentou bem a partida (estimado).'; }
+    r.texto += ' O adaptador mede algumas vezes por segundo: o ponto mais baixo real pode ser um pouco menor.';
+    return r;
+  }
+  class CrankWatcher {
+    constructor(o) { o = o || {}; this.drop = o.drop || 1.0; this.maxMs = o.maxMs || 12000; this.state = 'rest'; this.rest = []; this.min = null; this.t0 = null; this.fails = 0; this.after = []; this.result = null; }
+    feed(t, v) {
+      if (this.result) return null;
+      if (this.state === 'rest') {
+        if (!isNum(v)) return null;
+        const base = med(this.rest.slice(-6));
+        if (base != null && this.rest.length >= 3 && v <= base - this.drop) { this.state = 'crank'; this.t0 = t; this.min = v; this.restV = base; return null; }
+        if (v < 13.0) { this.rest.push(v); if (this.rest.length > 20) this.rest.shift(); }
+        return null;
+      }
+      if (this.state === 'crank') {
+        if (!isNum(v)) { this.fails++; }
+        else { if (v < this.min) this.min = v; if (v >= 13.2) this.after.push(v); }
+        if (this.after.length >= 2 || t - this.t0 >= this.maxMs) {
+          this.state = 'done';
+          this.result = crankVerdict(this.restV, this.min, this.fails, med(this.after));
+          this.result.t = this.t0; this.result.pegou = this.after.length >= 2;
+          return this.result;
+        }
+      }
+      return null;
+    }
+  }
+
+  /* ===================================================================== armazenamento */
+  function storeLoad(st) {
+    const d = { v: 1, diario: [], chacoalho: null, ripple: null, partida: null, painel: null, vigia: [], olho: null };
+    try { const o = JSON.parse((st && st.getItem(KEY)) || 'null'); if (o && typeof o === 'object' && !Array.isArray(o)) { for (const k of Object.keys(d)) if (o[k] !== undefined) d[k] = o[k]; } } catch (e) { }
+    if (!Array.isArray(d.diario)) d.diario = []; if (!Array.isArray(d.vigia)) d.vigia = [];
+    d.diario = d.diario.filter(e => e && typeof e === 'object' && isNum(e.t)).slice(-200);
+    return d;
+  }
+  function storeSave(st, d) { try { if (!st) return false; st.setItem(KEY, JSON.stringify(Object.assign({}, d, { diario: d.diario.slice(-200), vigia: d.vigia.slice(-50) }))); return true; } catch (e) { return false; } }
+
+  /* ===================================================================== exportação (pacote / telemetria) */
+  function exportData(D) {
+    D = D || {};
+    const iso = t => { try { return new Date(t).toISOString(); } catch (e) { return null; } };
+    return {
+      formato: 'j3diag-eletrico', versao: 1, modulo: VERSION, somente_leitura: true,
+      aviso: 'Valores marcados como estimado/aproximado são cálculos com curvas genéricas, não medição direta. O OBD não mede pressão do óleo.',
+      painel: D.painel || null,
+      vigia_5v: (D.vigia || []).slice(-20),
+      chacoalho: D.chacoalho ? { em: iso(D.chacoalho.t), ranking: D.chacoalho.ranking, total: D.chacoalho.total, referencia_por_min: D.chacoalho.referencia_por_min, glitches: (D.chacoalho.glitches || []).slice(-30) } : null,
+      diario_oleo: { eventos: (D.diario || []).slice(-60).map(e => Object.assign({}, e, { em: iso(e.t) })), analise: oilCorrelate(D.diario || []) },
+      alternador: D.ripple || null,
+      partida: D.partida || null
+    };
+  }
+  function exportText(D) { return textFromExport(exportData(D)); }
+  /* texto a partir do objeto exportado (o app guarda D.eletrico no pacote e monta o texto daqui) */
+  function textFromExport(X) {
+    const L = [];
+    if (!X || X.formato !== 'j3diag-eletrico') return L;
+    X.vigia_5v = Array.isArray(X.vigia_5v) ? X.vigia_5v : [];
+    if (!X.diario_oleo || !X.diario_oleo.analise) X.diario_oleo = { eventos: [], analise: oilCorrelate([]) };
+    L.push('[TESTE ELÉTRICO E SENSORES] (módulo ' + VERSION + ', só leitura; "est." = estimado)');
+    const P = X.painel;
+    if (P) {
+      L.push('Tensões (' + (P.em || '') + '): bateria no conector ' + fmtV(P.atrv) + ' · central (PID 42) ' + (P.ecu === 'ns' ? 'não suportado' : fmtV(P.ecu)) + ' · diferença est. ' + fmtV(P.diff) + ' → ' + (P.nivel || '—'));
+      for (const s of P.sensores || []) L.push('  ' + s.n + ': ' + fmtN(s.valor, 1) + ' ' + s.u + ' ≈ ' + fmtV(s.volts) + (s.est ? ' (est.)' : ' (real)'));
+    }
+    const vg = X.vigia_5v.filter(e => e.level === 'alerta');
+    L.push('Vigia do 5 V: ' + (vg.length ? vg.length + ' alerta(s) de possível queda na referência (est.) — ' + vg.slice(-3).map(e => e.sensores.join('+')).join('; ') : 'nenhum alerta registrado'));
+    if (X.chacoalho) L.push('Teste do chacoalho: ' + X.chacoalho.total + ' falha(s). Ranking: ' + (X.chacoalho.ranking || []).map(r => r.n + ' = ' + r.glitches + (r.suspeito ? ' (SUSPEITO)' : '')).join(' · '));
+    const A = X.diario_oleo.analise;
+    L.push('Diário da luz do óleo: ' + A.registros.acendeu + ' acendeu / ' + A.registros.apagou + ' apagou / ' + A.registros.teste1500 + ' teste(s) 1.500 rpm → ' + A.padrao + ': ' + A.texto);
+    for (const e of X.diario_oleo.eventos.slice(-15)) L.push('  ' + (e.em || '') + ' ' + e.tipo + (e.resultado ? ' (' + e.resultado + ')' : '') + ' · ' + fmtN(e.rpm) + ' rpm · água ' + fmtN(e.agua) + ' °C · bateria ' + fmtV(e.atrv, 1) + ' · central ' + fmtV(e.central, 1) + ' · ' + fmtN(e.kmh) + ' km/h' + (e.comb ? ' · ' + e.comb : '') + (e.tags && e.tags.length ? ' · ' + e.tags.join(',') : '') + (e.fonte === 'camera' ? ' · câmera' : ''));
+    L.push('  ' + A.aviso);
+    if (X.alternador) L.push('Alternador (est.): média ' + fmtV(X.alternador.media) + ', mín ' + fmtV(X.alternador.min, 1) + ', máx ' + fmtV(X.alternador.max, 1) + ', desvio ' + fmtN(X.alternador.desvio, 3) + ' V, rpm ' + fmtN(X.alternador.rpm_media) + ' → ' + X.alternador.texto);
+    if (X.partida) L.push('Partida (est.): repouso ' + fmtV(X.partida.repouso, 1) + ', mínima ' + fmtV(X.partida.minima, 1) + ' → ' + X.partida.texto);
+    return L;
+  }
+
+  /* ===================================================================== interface (navegador) */
+  const CSS = `
+#eleRootX .eleTbl{width:100%;border-collapse:collapse;font-size:15px}
+#eleRootX .eleTbl td,#eleRootX .eleTbl th{padding:6px 4px;border-top:1px solid var(--ln,#2a3338);text-align:left;vertical-align:top}
+#eleRootX .eleTbl th{color:var(--mut,#93a1a8);font-weight:400;font-size:13px}
+#eleRootX .est{font-size:11px;border:1px solid var(--warn,#e8a33d);color:var(--warn,#e8a33d);border-radius:6px;padding:0 4px;margin-left:4px;white-space:nowrap}
+#eleRootX .real{font-size:11px;border:1px solid var(--ok,#57c27a);color:var(--ok,#57c27a);border-radius:6px;padding:0 4px;margin-left:4px}
+#eleRootX .lv-info{color:var(--mut,#93a1a8)} #eleRootX .lv-ok{color:var(--ok,#57c27a)} #eleRootX .lv-att{color:var(--warn,#e8a33d)} #eleRootX .lv-bad{color:var(--bad,#e5534b)}
+#eleRootX .eleBig{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+#eleRootX .eleBig button{min-height:110px;font-size:22px;font-weight:700;border-radius:16px}
+#eleRootX .eleOn{background:#4a1512;border-color:var(--bad,#e5534b);color:#fff}
+#eleRootX .eleOff{background:#12301c;border-color:var(--ok,#57c27a);color:#fff}
+#eleRootX .eleSec{display:grid;gap:8px;margin-top:8px}
+#eleRootX .eleSec button{text-align:left;min-height:56px}
+#eleRootX .eleSec button.cur{background:var(--ac,#3fb6a8);color:#06201d;font-weight:700}
+#eleRootX .eleFlash{animation:eleF .6s ease 2}
+@keyframes eleF{0%{background:#7a1d18}100%{background:transparent}}
+#eleRootX .eleCam{position:relative;width:100%;max-width:480px;touch-action:none}
+#eleRootX .eleCam video,#eleRootX .eleCam canvas{width:100%;display:block;border-radius:10px}
+#eleRootX .eleCam canvas{position:absolute;left:0;top:0}
+#eleRootX .tags label{display:inline-flex;gap:6px;align-items:center;margin:4px 10px 4px 0;font-size:15px}
+#eleRootX .eleBigNum{font-size:34px;font-weight:700}
+`;
+  function create(api) {
+    api = api || {};
+    const doc = api.document || (typeof document !== 'undefined' ? document : null);
+    const st = api.storage !== undefined ? api.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
+    const now = api.now || (() => Date.now());
+    let D = storeLoad(st);
+    const save = () => storeSave(st, D);
+    const R = { run: null, stop: false, sup: null, eng: { startT: null, lastRpm: null }, live: {}, cam: null, audio: null };
+    const say = t => { try { api.addEvent && api.addEvent(t); } catch (e) { } };
+    const lastRpmSeen = v => { if (!isNum(v)) return; if (v >= 400 && (R.eng.lastRpm == null || R.eng.lastRpm < 400)) R.eng.startT = now(); if (v < 300) R.eng.startT = null; R.eng.lastRpm = v; };
+
+    function guard(self) {
+      if (api.connected && !api.connected()) return 'Conecte o adaptador primeiro (tela inicial → Conectar) e ligue a chave.';
+      if (api.isLogging && api.isLogging()) return 'Pare a gravação da viagem antes: este teste usa o adaptador o tempo todo.';
+      const b = api.busy && api.busy(); if (b) return 'Espere terminar: ' + b + '.';
+      if (R.run && !self) return 'Já tem um teste rodando (' + R.run + '). Pare ele antes.';
+      return null;
+    }
+    const sleep = api.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    /* gravação (inclusive a automática) ligada: com a confirmação dela, para a gravação (a viagem fica salva),
+     * espera o app terminar de salvar e só então começa. Enquanto espera, busy() já diz "preparando" para a gravação automática não religar. */
+    async function freeAdapter(name) {
+      if (!(api.isLogging && api.isLogging()) || !api.stopLogging || R.run) return;
+      const ask = api.confirm || (root.confirm ? t => root.confirm(t) : null);
+      if (!ask || !ask('A gravação da viagem está ligada e usa o adaptador o tempo todo. Parar a gravação agora (a viagem fica salva) e começar o teste?')) return;
+      R.run = 'preparando'; paintBusy(); msg(name, 'Parando a gravação e salvando a viagem… o teste começa sozinho em seguida.');
+      try { await api.stopLogging(); for (let i = 0; i < 60 && guard(true); i++) await sleep(500); }
+      catch (e) { } finally { R.run = null; }
+    }
+    function reader() { return makeReader(api, { shouldStop: () => R.stop || (api.connected && !api.connected()) || (api.isLogging && api.isLogging()), now, sleep: api.sleep }); }
+    async function support(rd) {
+      if (R.sup) return R.sup;
+      let s = null;
+      try { const x = api.supported && api.supported(); if (x && (x.size || x.length)) s = new Set([...x].map(v => String(v).toUpperCase())); } catch (e) { }
+      if (!s) { const r = await readSupport(rd); s = r.ok ? r.set : null; }
+      R.sup = s; return s;
+    }
+    async function begin(name, fn) {
+      await freeAdapter(name);
+      const g = guard(); if (g) { msg(name, g, 'bad'); return null; }
+      R.run = name; R.stop = false; try { api.wake && api.wake(true); } catch (e) { }
+      paintBusy();
+      try { return await fn(); }
+      catch (e) { msg(name, 'Erro: ' + e.message, 'bad'); return null; }
+      finally { R.run = null; R.stop = false; try { api.wake && api.wake(false); } catch (e) { } paintBusy(); }
+    }
+    function stopAll() { R.stop = true; camStop(); }
+
+    /* ---------- áudio / vibração ---------- */
+    function audioInit() { try { if (!R.audio) { const AC = root.AudioContext || root.webkitAudioContext; if (AC) R.audio = new AC(); } if (R.audio && R.audio.state === 'suspended') R.audio.resume(); } catch (e) { } }
+    function beep(freq, ms) {
+      try { const a = R.audio; if (a) { const o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = freq || 1200; g.gain.value = 0.25; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + (ms || 250) / 1000); } } catch (e) { }
+      try { root.navigator && root.navigator.vibrate && root.navigator.vibrate([200, 80, 200]); } catch (e) { }
+    }
+
+    /* ---------- DOM helpers ---------- */
+    const $ = id => (doc ? doc.getElementById(id) : null);
+    const html = (id, h) => { const e = $(id); if (e) e.innerHTML = h; };
+    function msg(name, t, cls) { const map = { painel: 'elePnMsg', chacoalho: 'eleWgMsg', alternador: 'eleAlMsg', oleo: 'eleOlMsg', t1500: 'eleOlMsg', camera: 'eleCamMsg' }; const e = $(map[name] || 'elePnMsg'); if (e) { e.textContent = t; e.className = 'mut' + (cls ? ' lv-' + cls : ''); } }
+    function paintBusy() {
+      const r = R.run;
+      [['elePnGo', 'painel'], ['eleWgGo', 'chacoalho'], ['eleAlGo', 'alternador']].forEach(([id, n]) => { const b = $(id); if (b) { b.textContent = r === n ? 'Parar' : b.getAttribute('data-l'); b.disabled = !!r && r !== n; b.className = r === n ? 'dan' : 'pri'; } });
+    }
+    const lvTxt = { ok: 'OK', att: 'ATENÇÃO', bad: 'PROBLEMA PROVÁVEL', ns: 'sem dado', sem: 'sem leitura', estranho: 'conferir adaptador' };
+
+    function render() {
+      const host = api.root || $('eleRoot'); if (!host || !doc) return;
+      if (!$('eleCss')) { const s = doc.createElement('style'); s.id = 'eleCss'; s.textContent = CSS; (doc.head || doc.body).appendChild(s); }
+      host.id = host.id || 'eleRoot';
+      const wrap = doc.createElement('div'); wrap.id = 'eleRootX';
+      wrap.innerHTML = `
+<section class="card"><p class="mut" style="margin:0"><b>Só leitura.</b> Este teste só lê valores (tensão do conector e modo 01). Nunca apaga códigos nem mexe em nada no carro. Valores com a etiqueta <span class="est">estimado</span> são cálculos aproximados, não medição de multímetro. Valores <span class="real">real</span> vêm direto da central ou do adaptador.</p></section>
+<details class="adv" open><summary>Painel de tensões e sensores</summary><section class="card">
+<p class="mut">Chave ligada (motor ligado ou desligado). Lê a tensão no conector (bateria) e a tensão que a central diz receber, e estima a tensão de cada sensor.</p>
+<label class="mut"><input type="checkbox" id="elePnFocus"> Só vigiar o 5 V (lê menos coisas, mais rápido)</label>
+<div class="row" style="margin-top:8px"><button class="pri" id="elePnGo" data-l="Ler ao vivo">Ler ao vivo</button></div>
+<p id="elePnMsg" class="mut"></p><div id="elePnSup"></div><div id="elePnTbl"></div>
+<h3 style="font-size:17px;margin:14px 0 4px">Vigia do 5 V</h3>
+<p class="mut" style="margin:0">O carro já teve P0651 (referência de 5 V "B") e P2127/P2105/P2106 (pedal/borboleta). Se 2 ou mais sensores que provavelmente usam a mesma referência de 5 V (borboleta, pedal, MAP) saltarem juntos sem você acelerar, aviso aqui. <i>Quais sensores dividem cada referência é uma suposição: não temos o esquema elétrico da central Delphi do J3. Quedas muito rápidas (milissegundos) podem passar entre uma leitura e outra.</i></p>
+<div id="eleVg" class="mut">Nenhum alerta.</div>
+</section></details>
+<details class="adv"><summary>Teste do chacoalho (mau contato)</summary><section class="card">
+<div class="danbox" style="border:1px solid var(--bad,#e5534b);border-radius:10px;padding:10px;margin-bottom:8px"><b>Segurança.</b> O motor vai estar LIGADO em ponto morto, freio de mão puxado. Cuidado com a ventoinha, a correia e partes quentes. Mexa só em conectores e chicotes de baixa tensão, segurando pelo plástico. Nunca toque em bobina ou cabo de vela com o motor ligado. Duas pessoas é melhor: uma no celular, outra no motor.</div>
+<p class="mut">1) Motor ligado em marcha lenta. 2) Toque em Começar (o som precisa do toque para funcionar). 3) Escolha o trecho que vai balançar e balance por ~20 s. Quando o app perceber uma falha, o celular <b>apita e vibra</b>: você não precisa olhar a tela. 4) Passe para o próximo trecho. 5) Toque em Parar para ver o ranking.</p>
+<div class="row"><button class="pri" id="eleWgGo" data-l="Começar">Começar</button></div>
+<div class="eleSec" id="eleWgSec"></div>
+<p id="eleWgMsg" class="mut"></p><div id="eleWgLive" class="mut"></div><div id="eleWgSum"></div>
+</section></details>
+<details class="adv"><summary>Diário da luz do óleo</summary><section class="card">
+<p class="mut">Toque no botão grande no momento em que a luz do óleo <b>acender</b> e quando <b>apagar</b> (quem dirige não mexe no celular: peça a quem está junto, ou toque quando parar). O app guarda rotação, temperatura, tensões e velocidade daquele momento.</p>
+<div class="eleBig"><button class="eleOn" id="eleOlOn">A luz do óleo ACENDEU</button><button class="eleOff" id="eleOlOff">A luz APAGOU</button></div>
+<div class="tags mut" id="eleOlTags">Marque se aconteceu junto (vale para o próximo toque):<br>${Object.keys(OIL_TAGS).map(k => `<label><input type="checkbox" data-tag="${k}"> ${escH(OIL_TAGS[k])}</label>`).join('')}</div>
+<p id="eleOlMsg" class="mut"></p>
+<h3 style="font-size:17px;margin:14px 0 4px">Teste dos 1.500 rpm</h3>
+<p class="mut" style="margin:0">Carro parado, em ponto morto. Com a luz acesa em marcha lenta, acelere devagar até ~1.500 rpm e segure 5 segundos. Depois diga se a luz apagou.</p>
+<div class="row" style="margin-top:8px"><button id="eleT15Go">Começar teste dos 1.500 rpm</button></div><div id="eleT15"></div>
+<div id="eleOlAn" style="margin-top:12px"></div>
+<details style="margin-top:8px"><summary class="mut">Registros guardados</summary><div id="eleOlList" class="mut"></div><button id="eleOlClr" style="margin-top:6px">Apagar o diário</button></details>
+<h3 style="font-size:17px;margin:14px 0 4px">Olho no painel <span class="est">experimental</span></h3>
+<p class="mut" style="margin:0">Prenda o celular apontando para o painel. Use a câmera traseira, arraste o quadrado para cima da luz do óleo e calibre com a luz apagada (e, se der, acesa). O app registra sozinho quando ela acender/apagar. Reflexo do sol pode enganar.</p>
+<div class="row" style="margin-top:8px"><button id="eleCamGo">Ligar câmera</button><button id="eleCamOff" hidden>Desligar câmera</button><button id="eleCamCalOff" hidden>Luz apagada agora</button><button id="eleCamCalOn" hidden>Luz acesa agora</button><label class="mut"><input type="checkbox" id="eleCamLum"> usar brilho (luz não vermelha)</label></div>
+<div class="eleCam" id="eleCamBox" hidden><video id="eleCamV" playsinline muted></video><canvas id="eleCamC"></canvas></div>
+<p id="eleCamMsg" class="mut"></p>
+</section></details>
+<details class="adv"><summary>Bateria e alternador</summary><section class="card">
+<p class="mut"><b>Alternador:</b> motor ligado em marcha lenta, sem acelerar, faróis e ar desligados. Mede a tensão por 30 s.</p>
+<div class="row"><button class="pri" id="eleAlGo" data-l="Medir 30 s">Medir 30 s</button></div><div id="eleAlOut"></div>
+<p class="mut" style="margin-top:12px"><b>Partida:</b> com o painel de tensões ("Ler ao vivo") rodando e o motor desligado, dê a partida: o app pega a tensão mínima sozinho.</p>
+<div id="eleCrOut"></div><p id="eleAlMsg" class="mut"></p>
+</section></details>
+<details class="adv"><summary>Como estes cálculos funcionam</summary><section class="card mut" style="font-size:14px">
+<p><b>Real:</b> tensão no conector (ATRV, medida pelo adaptador no pino 16 = bateria), PID 42 (tensão que a central diz receber), sondas lambda (PIDs 14 a 1B), rotação, temperaturas, MAP, %.</p>
+<p><b>Estimado:</b> borboleta e pedal = % × 5,0 V (supõe referência exata de 5 V). MAP: reta genérica 10 kPa ≈ 0,2 V e 105 kPa ≈ 4,7 V. Água e ar: curva genérica de sensor NTC Delphi/GM com resistor de 2,49 kΩ para 5 V (várias centrais trocam o resistor quando esquenta, então o valor quente pode ser diferente). Diferença bateria − central = queda estimada nos fios de alimentação e massa (o adaptador de clone pode errar 0,2–0,5 V).</p>
+<p><b>Diferença bateria − central:</b> algumas centrais medem a própria tensão depois de um diodo interno e mostram 0,3–0,7 V a menos mesmo com a fiação boa. Por isso compare: anote a diferença com tudo desligado e depois com faróis, ventoinha e desembaçador ligados. Se ela crescer bastante com carga, a massa ou a alimentação da central está ruim.</p>
+<p><b>Pressão do óleo:</b> o OBD não tem esse dado. O diário mostra só um padrão. O teste definitivo é o manômetro mecânico ou o módulo J3-OLEO.</p>
+<p>Ritmo: no máximo 6 pedidos por segundo à central (com pausa de 60 ms), para não atrapalhar a linha K.</p>
+</section></details>`;
+      host.innerHTML = ''; host.appendChild(wrap);
+      wire(); paintVigia(); paintOil(); paintWiggleSum(D.chacoalho); paintRipple(D.ripple); paintCrank(D.partida); paintSections(null);
+    }
+    function wire() {
+      const on = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+      on('elePnGo', () => { audioInit(); return R.run === 'painel' ? (R.stop = true) : panelRun(); });
+      on('eleWgGo', () => (R.run === 'chacoalho' ? (R.stop = true) : wiggleRun()));
+      on('eleAlGo', () => (R.run === 'alternador' ? (R.stop = true) : rippleRun()));
+      on('eleOlOn', () => oilTap('acendeu'));
+      on('eleOlOff', () => oilTap('apagou'));
+      on('eleT15Go', () => t1500Run());
+      on('eleOlClr', () => { if (root.confirm && !root.confirm('Apagar todos os registros do diário da luz do óleo?')) return; D.diario = []; save(); paintOil(); });
+      on('eleCamGo', camStart); on('eleCamOff', camStop);
+      on('eleCamCalOff', () => camCal('off')); on('eleCamCalOn', () => camCal('on'));
+    }
+
+    /* ---------- (a)(b)(c) painel ---------- */
+    async function panelRun() {
+      return begin('painel', async () => {
+        const rd = reader(); msg('painel', 'Lendo quais sensores a central informa…');
+        const sup = await support(rd);
+        const has42 = sup ? sup.has('42') : null;
+        html('elePnSup', '<p class="mut">' + (sup ? 'A central informa ' + sup.size + ' valores.' : 'Não consegui ler a lista de valores suportados; vou tentar todos.') + ' ' + (has42 === false ? '<b>Esta central NÃO informa a própria tensão (PID 42)</b>: a diferença bateria − central não pode ser calculada.' : '') + '</p>');
+        const vg = new Vigia5V(), cw = new CrankWatcher(), pairs = [];
+        let lastAtrv = null; const miss = {};
+        const sched = panelSchedule(sup, !!($('elePnFocus') && $('elePnFocus').checked));
+        msg('painel', 'Lendo ao vivo. Toque em Parar quando quiser.');
+        await runLoop(rd, sched, {
+          now, shouldStop: () => R.stop,
+          onRead: ({ t, k, v }) => {
+            if (k === 'ATRV') { lastAtrv = isNum(v) ? { t, v } : lastAtrv; const c = cw.feed(t, v); if (c) { D.partida = c; save(); paintCrank(c); say('partida: mínima ' + fmtV(c.minima, 1) + ' — ' + c.texto); beep(900, 200); } }
+            if (k === '0C') lastRpmSeen(v);
+            if (v == null) miss[k] = (miss[k] || 0) + 1; else miss[k] = 0;
+            R.live[k] = { t, v, miss: miss[k] };
+            if (k === '42' && isNum(v) && lastAtrv && t - lastAtrv.t < 1500) { pairs.push({ atrv: lastAtrv.v, ecu: v }); if (pairs.length > 20) pairs.shift(); }
+            if (V5_GROUP.includes(k) || k === '0C') { const frame = { t }; frame[k] = v; const ev = vg.feed(frame); for (const e of ev) { if (e.level === 'alerta') { D.vigia.push(e); save(); beep(700, 300); say('vigia do 5 V: ' + e.txt + ' (' + e.sensores.join('+') + ')'); } } if (ev.length) paintVigia(); }
+            paintPanel(sup, pairs, has42);
+          }
+        });
+        D.painel = panelSnap(sup, pairs, has42); save();
+        msg('painel', rd.stats.lost ? 'A central parou de responder (chave desligada ou conexão caiu). Parei a leitura; o último resultado ficou guardado.' : 'Parado. Último resultado guardado (vai junto no pacote para o Claude).', rd.stats.lost ? 'att' : null);
+      });
+    }
+    function panelSnap(sup, pairs, has42) {
+      const sc = supplySeries(pairs), atrv = R.live.ATRV && R.live.ATRV.v, ecu = has42 === false ? 'ns' : (R.live['42'] ? R.live['42'].v : null);
+      const s1 = sc || supplyCheck(atrv, ecu);
+      const sens = [];
+      for (const k of ['11', '47', '48', '49', '4A', '4B', '0B', '05', '0F', '14', '15', '16', '17', '18', '19', '1A', '1B']) {
+        const L = R.live[k]; if (!L || !isNum(L.v)) continue; const sv = sensorVolts(k, L.v);
+        sens.push({ pid: k, n: PID_INFO[k].n, valor: rnd(L.v, 2), u: PID_INFO[k].u, volts: sv ? rnd(sv.v, 2) : null, est: sv ? sv.est : null, nota: sv ? sv.nota : '' });
+      }
+      return { t: now(), em: new Date(now()).toISOString(), atrv: rnd(atrv), ecu: ecu === 'ns' ? 'ns' : rnd(ecu), diff: rnd(s1.diff), nivel: s1.level, texto: s1.txt, pares: sc ? sc.n : 0, sensores: sens, rpm: R.live['0C'] ? rnd(R.live['0C'].v, 0) : null };
+    }
+    function paintPanel(sup, pairs, has42) {
+      const L = R.live, ctx = { rpm: L['0C'] && L['0C'].v, ect: L['05'] && L['05'].v, tps: L['11'] && L['11'].v };
+      const atrv = L.ATRV && L.ATRV.v, ecu = has42 === false ? 'ns' : (L['42'] ? L['42'].v : null);
+      const sc = supplySeries(pairs) || supplyCheck(atrv, ecu);
+      const row = (n, val, volts, tag, hint) => `<tr><td>${escH(n)}</td><td>${val}</td><td>${volts}${tag}</td><td class="mut">${escH(hint || '')}</td></tr>`;
+      const rows = [];
+      rows.push(row('Bateria no conector (ATRV)', fmtV(atrv), '', ' <span class="real">real</span>', 'pino 16 do conector OBD'));
+      rows.push(row('Central (PID 42)', ecu === 'ns' ? 'não suportado' : fmtV(ecu), '', ecu === 'ns' ? '' : ' <span class="real">real</span>', ''));
+      rows.push(`<tr><td><b>Diferença (queda até a central)</b></td><td colspan="2"><b class="lv-${escH(sc.level)}">${fmtV(sc.diff)} · ${escH(lvTxt[sc.level] || sc.level)}</b> <span class="est">estimado</span></td><td class="mut">${escH(sc.txt)}</td></tr>`);
+      if (L['0C']) rows.push(row('Rotação', fmtN(L['0C'].v) + ' rpm', '', '', ''));
+      for (const k of ['11', '47', '48', '49', '4A', '4B', '0B', '05', '0F', '14', '15', '16', '17', '18', '19', '1A', '1B']) {
+        const x = L[k]; if (!x) continue; const I = PID_INFO[k];
+        if (!isNum(x.v)) { if (x.miss >= 3) rows.push(row(I.n, 'sem resposta', '', '', '')); continue; }
+        const sv = sensorVolts(k, x.v);
+        rows.push(row(I.n, fmtN(x.v, I.kind === 'o2' ? 3 : I.d) + ' ' + I.u, sv && I.kind !== 'o2' ? '≈ ' + fmtV(sv.v) : '', sv ? (sv.est ? ' <span class="est">estimado</span>' : ' <span class="real">real</span>') : '', sensorHint(k, x.v, ctx)));
+      }
+      html('elePnTbl', '<table class="eleTbl"><tr><th>O quê</th><th>Valor</th><th>Tensão</th><th>Observação</th></tr>' + rows.join('') + '</table>');
+    }
+    function paintVigia() {
+      const a = D.vigia.filter(e => e.level === 'alerta');
+      html('eleVg', a.length ? '<p class="lv-att"><b>' + a.length + ' alerta(s) de possível queda na referência de 5 V (estimado).</b></p>' + a.slice(-8).reverse().map(e => '<div style="border-top:1px solid var(--ln,#2a3338);padding:4px 0">' + escH(new Date(e.t).toLocaleTimeString('pt-BR')) + ' — ' + escH(e.sensores.map(nome).join(' + ')) + ': ' + escH(e.txt) + ' <span class="mut">(rpm variou ' + escH(e.rpm_variou) + ')</span></div>').join('') + '<p class="mut">Se aparecer várias vezes: confira o conector da central, a massa dos sensores e os conectores do pedal e da borboleta. Um mecânico com multímetro mede a referência de 5 V no conector do pedal (deve ficar entre 4,9 e 5,1 V parado).</p>' : 'Nenhum alerta.');
+    }
+
+    /* ---------- (d) chacoalho ---------- */
+    let WG = null;
+    function paintSections(cur) {
+      const e = $('eleWgSec'); if (!e) return;
+      e.innerHTML = SECTIONS.map(s => `<button data-sec="${s.id}" class="${s.id === cur ? 'cur' : ''}" ${WG ? '' : 'disabled'}>${escH(s.n)}<br><small class="mut">${escH(s.dica)}</small></button>`).join('');
+      e.onclick = ev => { const b = ev.target && ev.target.closest && ev.target.closest('[data-sec]'); if (!b || !WG) return; WG.sess.setSection(b.getAttribute('data-sec'), now()); paintSections(b.getAttribute('data-sec')); beep(1600, 60); };
+    }
+    async function wiggleRun() {
+      audioInit();
+      return begin('chacoalho', async () => {
+        const rd = reader(); const sup = await support(rd);
+        const det = new GlitchDetector(), sess = new WiggleSession(SECTIONS);
+        WG = { det, sess }; sess.setSection('parado', now()); paintSections('parado');
+        msg('chacoalho', 'Rodando. Comece com 20 s sem mexer em nada ("Sem mexer"), depois escolha o trecho e balance.');
+        const sched = wiggleSchedule(sup); let n = 0, rpmNow = null;
+        await runLoop(rd, sched, {
+          now, shouldStop: () => R.stop,
+          onRead: ({ t, k, v }) => {
+            n++; if (k === '0C') lastRpmSeen(v);
+            const g = det.feed(t, k, v);
+            if (g) { const x = sess.addGlitch(g); beep(g.kind === 'rpm' ? 1000 : 1400, 300); say('chacoalho [' + secName(x.secao) + ']: ' + x.txt); const e = $('eleWgLive'); if (e) { e.innerHTML = '<b class="lv-bad">FALHA: ' + escH(x.txt) + '</b> — mexendo em: ' + escH(secName(x.secao)); e.className = 'eleFlash'; } }
+            if (k === '0C' && isNum(v)) rpmNow = v;
+            if (!g && n % 6 === 0) { const e = $('eleWgLive'); if (e && !/FALHA/.test(e.textContent || '')) e.textContent = 'rpm ' + fmtN(rpmNow) + ' · leituras ' + n; }
+          }
+        });
+        sess.finish(now()); const S = sess.summary(); S.t = now(); D.chacoalho = S; save(); WG = null; paintSections(null); paintWiggleSum(S);
+        const top = S.ranking.filter(r => r.suspeito); say('chacoalho terminado: ' + S.total + ' falha(s)' + (top.length ? '; suspeito: ' + top.map(r => r.n).join(', ') : ''));
+        msg('chacoalho', rd.stats.lost ? 'A central parou de responder várias vezes seguidas: parei. Se aconteceu enquanto você mexia num trecho, ESSE trecho é forte suspeito (ou o motor apagou).' : 'Terminado.', rd.stats.lost ? 'att' : null);
+      });
+    }
+    const secName = id => (SECTIONS.find(s => s.id === id) || { n: id }).n;
+    function paintWiggleSum(S) {
+      if (!S) { html('eleWgSum', ''); return; }
+      html('eleWgSum', '<h3 style="font-size:17px;margin:12px 0 4px">Resultado (' + S.total + ' falha(s))</h3><table class="eleTbl"><tr><th>Trecho</th><th>Falhas</th><th>Tempo</th><th>Veredito</th></tr>' +
+        S.secoes.map(p => `<tr><td>${escH(p.n)}</td><td>${p.glitches}</td><td>${p.segundos} s</td><td class="${p.suspeito ? 'lv-bad' : 'mut'}">${escH(p.veredito)}</td></tr>`).join('') + '</table><p class="mut">Falha = rotação caindo mais de 80 rpm em menos de 1 s, tensão caindo 0,3 V ou mais, sensor saltando ou sem resposta. Um trecho suspeito: desligue o motor, solte o conector, limpe (spray limpa-contato), confira pinos frouxos/verdes e fios quebrados por dentro da capa.</p>');
+    }
+
+    /* ---------- (g) alternador ---------- */
+    async function rippleRun() {
+      return begin('alternador', async () => {
+        const rd = reader(); const vs = [], rp = []; const t0 = now();
+        msg('alternador', 'Medindo por 30 s… não acelere.');
+        await runLoop(rd, ['ATRV', 'ATRV', '0C'], { now, shouldStop: () => R.stop, maxMs: 30000, onRead: ({ t, k, v }) => { if (k === 'ATRV') vs.push({ t, v }); else rp.push({ t, v }); const e = $('eleAlOut'); if (e && k === 'ATRV') e.innerHTML = '<p class="eleBigNum">' + fmtV(v) + '</p><p class="mut">' + Math.round((t - t0) / 1000) + ' de 30 s</p>'; } });
+        const r = rippleStats(vs, rp); r.t = now(); D.ripple = r; save(); paintRipple(r); say('alternador: ' + r.texto + ' (média ' + fmtV(r.media) + ', desvio ' + fmtN(r.desvio, 3) + ' V)');
+        msg('alternador', '');
+      });
+    }
+    function paintRipple(r) {
+      if (!r) return;
+      html('eleAlOut', `<p><b class="lv-${escH(r.nivel)}">${escH(r.texto)}</b> <span class="est">estimado</span></p><div class="mut">Média ${fmtV(r.media)} · mín ${fmtV(r.min, 1)} · máx ${fmtV(r.max, 1)} · desvio ${fmtN(r.desvio, 3)} V · ${r.n} leituras · rpm ${fmtN(r.rpm_media)} (±${fmtN(r.rpm_desvio)})</div>` + (r.itens || []).map(i => `<p class="lv-${escH(i.lvl)}">${escH(i.txt)}</p>`).join('') + (r.limite ? `<p class="mut">${escH(r.limite)}</p>` : ''));
+    }
+    function paintCrank(c) { if (!c) return; html('eleCrOut', `<p><b class="lv-${escH(c.nivel)}">Partida: mínima ${fmtV(c.minima, 1)}</b> (repouso ${fmtV(c.repouso, 1)}) <span class="est">estimado</span></p><p class="mut">${escH(c.texto)}</p>`); }
+
+    /* ---------- (e) diário ---------- */
+    function fuelNow() {
+      try { if (api.fuel) { const f = api.fuel(); if (f) return f; } } catch (e) { }
+      try { const o = JSON.parse((st && st.getItem('j3diag_fuel_v1')) || 'null'); if (o && o.f) return o.f; } catch (e) { }
+      return null;
+    }
+    async function snapshot(src) {
+      const t = now(); const s = { t, src, fuel: fuelNow() };
+      const getRow = () => { try { const r = api.lastRow ? api.lastRow() : null; return r && isNum(r.t) && now() - r.t < 5000 ? r : null; } catch (e) { return null; } };
+      let row = getRow();
+      /* app ocupado um instante ou gravação recém-ligada sem linha nova: espera até ~3 s (o horário guardado continua sendo o do toque) */
+      for (let i = 0; i < 8 && !row && !(R.run && R.live && R.live['0C'] && t - R.live['0C'].t < 5000) && guard() && /^(Espere|Pare a gravação)/.test(guard()); i++) { await sleep(400); row = getRow(); }
+      const fresh = !!row;
+      if (fresh) { s.rpm = row['0C']; s.ect = row['05']; s.atrv = row.V; s.ecu = row['42']; s.kmh = row['0D']; }
+      else if (R.run && R.live && R.live['0C'] && t - R.live['0C'].t < 5000) { const L = R.live; s.rpm = L['0C'].v; s.ect = L['05'] && L['05'].v; s.atrv = L.ATRV && L.ATRV.v; s.ecu = L['42'] && L['42'].v; s.kmh = L['0D'] && L['0D'].v; }
+      if (!fresh && !(R.run && R.live && R.live['0C'] && t - R.live['0C'].t < 5000) && !guard()) {
+        R.run = 'oleo'; paintBusy();
+        try { const rd = reader(); const sup = await support(rd); const want = ['0C', '05', '0D', '42', '1F'].filter(p => !sup || sup.has(p));
+          s.atrv = await rd.atrv(); const v = {}; for (const p of want) v[p] = await rd.read(p);
+          s.rpm = v['0C']; s.ect = v['05']; s.kmh = v['0D']; s.ecu = v['42']; if (isNum(v['1F'])) s.minRun = v['1F'] / 60;
+        } finally { R.run = null; paintBusy(); }
+      }
+      if (isNum(s.rpm)) lastRpmSeen(s.rpm);
+      if (s.minRun == null && R.eng.startT != null) s.minRun = (t - R.eng.startT) / 60000;
+      if (isNum(s.minRun)) s.minRun = rnd(s.minRun, 1);
+      return s;
+    }
+    async function oilTap(kind, src) {
+      const tags = []; try { const box = $('eleOlTags'); if (box) box.querySelectorAll('input[data-tag]').forEach(i => { if (i.checked) { tags.push(i.getAttribute('data-tag')); i.checked = false; } }); } catch (e) { }
+      msg('oleo', 'Registrando…');
+      const s = await snapshot(src || 'toque');
+      const e = oilEvent(kind, s, tags.length ? { tags } : null);
+      D.diario.push(e); save(); beep(kind === 'acendeu' ? 800 : 1500, 120);
+      say('luz do óleo ' + kind + ' (' + fmtN(e.rpm) + ' rpm, água ' + fmtN(e.agua) + ' °C, bateria ' + fmtV(e.atrv, 1) + (src === 'camera' ? ', pela câmera' : '') + ')');
+      msg('oleo', 'Registrado: luz ' + kind + ' às ' + new Date(e.t).toLocaleTimeString('pt-BR') + (isNum(e.rpm) ? '' : ' (sem dados do carro: adaptador desconectado ou ocupado — o horário ficou guardado)'));
+      paintOil(); return e;
+    }
+    async function t1500Run() {
+      await freeAdapter('oleo');
+      const g = guard(); if (g) { html('eleT15', '<p class="lv-bad">' + escH(g) + '</p>'); return; }
+      audioInit();
+      R.run = 't1500'; R.stop = false; paintBusy();
+      const smp = []; let res = null;
+      try {
+        const rd = reader();
+        html('eleT15', '<p class="eleBigNum" id="eleT15n">—</p><p id="eleT15s" class="mut">Acelere devagar até 1.500 rpm e segure…</p><button id="eleT15Stop">Cancelar</button>');
+        const b = $('eleT15Stop'); if (b) b.onclick = () => { R.stop = true; };
+        const t0 = now();
+        await runLoop(rd, ['0C'], { now, shouldStop: () => R.stop || t1500Progress(smp).ok, maxMs: 40000, onRead: ({ t, v }) => { smp.push({ t, v }); const p = t1500Progress(smp); const n = $('eleT15n'); if (n) n.textContent = fmtN(v) + ' rpm'; const s = $('eleT15s'); if (s) s.textContent = isNum(v) && v >= 1300 && v <= 1800 ? 'Segure… faltam ' + Math.ceil(p.falta / 1000) + ' s' : isNum(v) && v > 1800 ? 'Um pouco menos (máx. 1.800 rpm)' : 'Acelere devagar até ~1.500 rpm (' + Math.round((now() - t0) / 1000) + ' s)'; } });
+          res = t1500Progress(smp);
+      } finally { R.run = null; R.stop = false; paintBusy(); }
+      if (!res || !res.ok) { html('eleT15', '<p class="mut">Não chegou a segurar 5 s entre 1.300 e 1.800 rpm. Tente de novo.</p>'); return; }
+      beep(1200, 200);
+      html('eleT15', '<p><b>Pode soltar o acelerador. A luz do óleo apagou enquanto estava a 1.500 rpm?</b></p><div class="row"><button class="pri" data-r="apagou">Sim, apagou</button><button data-r="nao_apagou">Não, continuou acesa</button><button data-r="nao_sei">Não vi</button></div>');
+      const box = $('eleT15'); if (box) box.onclick = async ev => {
+        const r = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-r'); if (!r) return; box.onclick = null;
+        const rpms = smp.map(x => x.v).filter(isNum);
+        const e = oilEvent('t1500', { t: now(), rpm: med(rpms.slice(-8)), fuel: fuelNow(), ect: R.live['05'] && R.live['05'].v }, { resultado: r });
+        D.diario.push(e); save(); say('teste dos 1.500 rpm: luz ' + (r === 'apagou' ? 'apagou' : r === 'nao_apagou' ? 'NÃO apagou' : 'não observada'));
+        html('eleT15', r === 'nao_apagou' ? '<p class="lv-bad"><b>Desligue o motor e confira o nível do óleo antes de rodar.</b> A luz acesa a 1.500 rpm pode ser pressão muito baixa (perigo para o motor) ou fio do interruptor em curto com a massa. Só um manômetro tira a dúvida.</p>' : '<p class="mut">Registrado.</p>');
+        paintOil();
+      };
+    }
+    function paintOil() {
+      const A = oilCorrelate(D.diario), cls = { pressao: 'lv-bad', eletrico: 'lv-att', misto: 'mut', poucos: 'mut' }[A.padrao];
+      html('eleOlAn', `<p><b class="${cls}">${escH(A.texto)}</b> <span class="est">estimado</span></p>` +
+        (A.a_favor_pressao.length ? '<p class="mut"><b>A favor de pressão baixa:</b> ' + escH(A.a_favor_pressao.join('; ')) + '</p>' : '') +
+        (A.a_favor_eletrico.length ? '<p class="mut"><b>A favor de problema elétrico:</b> ' + escH(A.a_favor_eletrico.join('; ')) + '</p>' : '') +
+        A.observacoes.map(o => '<p class="mut">' + escH(o) + '</p>').join('') + '<p class="mut"><b>' + escH(A.aviso) + '</b></p>');
+      html('eleOlList', D.diario.length ? D.diario.slice(-30).reverse().map(e => '<div style="border-top:1px solid var(--ln,#2a3338);padding:4px 0">' + escH(new Date(e.t).toLocaleString('pt-BR')) + ' · <b>' + escH(e.tipo === 't1500' ? 'teste 1.500 rpm: ' + e.resultado : e.tipo) + '</b> · ' + fmtN(e.rpm) + ' rpm · água ' + fmtN(e.agua) + ' °C · bateria ' + fmtV(e.atrv, 1) + ' · central ' + fmtV(e.central, 1) + ' · ' + fmtN(e.kmh) + ' km/h' + (isNum(e.min_motor) ? ' · ' + fmtN(e.min_motor, 1) + ' min de motor' : '') + (e.comb ? ' · ' + escH(e.comb) : '') + (e.tags && e.tags.length ? ' · ' + escH(e.tags.map(k => OIL_TAGS[k] || k).join(', ')) : '') + (e.fonte === 'camera' ? ' · câmera' : '') + '</div>').join('') : 'Nenhum registro.');
+    }
+
+    /* ---------- (f) câmera ---------- */
+    async function camStart() {
+      const nav = root.navigator;
+      if (!nav || !nav.mediaDevices || !nav.mediaDevices.getUserMedia) { msg('camera', 'Este navegador não deixa usar a câmera aqui. Use o Chrome no Android (o app precisa estar em https).', 'bad'); return; }
+      let stream;
+      try { stream = await nav.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); }
+      catch (e) { msg('camera', e && e.name === 'NotAllowedError' ? 'Permissão da câmera negada. Para usar, libere a câmera para este site nas configurações do Chrome (cadeado ao lado do endereço). O diário funciona normalmente pelos botões.' : 'Não consegui abrir a câmera (' + (e && e.name || 'erro') + '). Use os botões do diário.', 'bad'); return; }
+      const v = $('eleCamV'), c = $('eleCamC'), box = $('eleCamBox'); if (!v || !c) { stream.getTracks().forEach(t => t.stop()); return; }
+      v.srcObject = stream; try { await v.play(); } catch (e) { }
+      box.hidden = false; ['eleCamOff', 'eleCamCalOff', 'eleCamCalOn'].forEach(id => { const b = $(id); if (b) b.hidden = false; }); const g = $('eleCamGo'); if (g) g.hidden = true;
+      const det = new LampDetector({ mode: $('eleCamLum') && $('eleCamLum').checked ? 'lum' : 'red' });
+      R.cam = { stream, det, box: null, last: null, iv: null, busyTap: false };
+      const W = v.videoWidth || 640, H = v.videoHeight || 480; c.width = W; c.height = H;
+      R.cam.box = { x: W * 0.4, y: H * 0.4, w: W * 0.2, h: H * 0.2 };
+      const pos = ev => { const r = c.getBoundingClientRect(); const p = ev.touches ? ev.touches[0] : ev; return { x: (p.clientX - r.left) / r.width * W, y: (p.clientY - r.top) / r.height * H }; };
+      const move = ev => { if (!R.cam) return; const p = pos(ev); R.cam.box.x = clamp(p.x - R.cam.box.w / 2, 0, W - R.cam.box.w); R.cam.box.y = clamp(p.y - R.cam.box.h / 2, 0, H - R.cam.box.h); try { ev.preventDefault(); } catch (e) { } };
+      c.onpointerdown = move; c.onpointermove = ev => { if (ev.buttons || ev.pointerType === 'touch') move(ev); };
+      const work = doc.createElement('canvas'); work.width = W; work.height = H; const wctx = work.getContext('2d', { willReadFrequently: true }), octx = c.getContext('2d');
+      msg('camera', 'Arraste o quadrado para cima da luz do óleo. Depois toque em "Luz apagada agora" com a luz apagada.');
+      R.cam.iv = setInterval(async () => {
+        if (!R.cam) return;
+        try {
+          wctx.drawImage(v, 0, 0, W, H);
+          const b = R.cam.box, img = wctx.getImageData(Math.floor(b.x), Math.floor(b.y), Math.max(1, Math.floor(b.w)), Math.max(1, Math.floor(b.h)));
+          const s = redScore(img.data, img.width, img.height); R.cam.last = s;
+          octx.clearRect(0, 0, W, H); octx.lineWidth = 4; octx.strokeStyle = R.cam.det.state === 'acesa' ? '#e5534b' : '#3fb6a8'; octx.strokeRect(b.x, b.y, b.w, b.h);
+          const ch = R.cam.det.feed(s, now());
+          if (ch && !R.cam.busyTap) { R.cam.busyTap = true; try { await oilTap(ch.estado === 'acesa' ? 'acendeu' : 'apagou', 'camera'); } finally { if (R.cam) R.cam.busyTap = false; } }
+          const th = R.cam.det.thresholds(); const m = $('eleCamMsg');
+          if (m && th) m.textContent = 'Vigiando: luz ' + (R.cam.det.state || 'aprendendo…') + ' · sinal ' + fmtN(R.cam.det.score(s) * 100, 0) + ' (liga acima de ' + fmtN(th.up * 100, 0) + ')';
+        } catch (e) { }
+      }, 200);
+    }
+    function camCal(which) { if (!R.cam || !R.cam.last) return; R.cam.det.calibrate(which, R.cam.last); D.olho = { off: R.cam.det.off, on: R.cam.det.on, modo: R.cam.det.mode }; save(); msg('camera', which === 'off' ? 'Calibrado com a luz apagada. Se puder, calibre também com a luz acesa (chave ligada, motor desligado: a luz acende sozinha).' : 'Calibrado com a luz acesa.'); }
+    function camStop() {
+      if (!R.cam) return; clearInterval(R.cam.iv); try { R.cam.stream.getTracks().forEach(t => t.stop()); } catch (e) { } R.cam = null;
+      const box = $('eleCamBox'); if (box) box.hidden = true; ['eleCamOff', 'eleCamCalOff', 'eleCamCalOn'].forEach(id => { const b = $(id); if (b) b.hidden = true; }); const g = $('eleCamGo'); if (g) g.hidden = false;
+    }
+
+    if (doc && doc.addEventListener) { try { doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') stopAll(); }); } catch (e) { } }
+
+    return {
+      render, stop: stopAll, busy: () => R.run || null,
+      exportData: () => exportData(D), exportText: () => exportText(D),
+      reload: () => { D = storeLoad(st); },
+      _test: { oilTap, snapshot, guard, panelRun, wiggleRun, rippleRun, get D() { return D; }, get wg() { return WG; }, R }
+    };
+  }
+
+  /* ===================================================================== API pública */
+  let INST = null;
+  const M = {
+    VERSION, KEY,
+    init(appApi) { INST = create(appApi || {}); try { INST.render(); } catch (e) { } return INST; },
+    busy: () => (INST ? INST.busy() : null),
+    stop: () => { if (INST) INST.stop(); },
+    exportData: () => (INST ? INST.exportData() : exportData(storeLoad(typeof localStorage !== 'undefined' ? localStorage : null))),
+    exportText: () => (INST ? INST.exportText() : exportText(storeLoad(typeof localStorage !== 'undefined' ? localStorage : null))),
+    textFromExport: X => textFromExport(X),
+    create,
+    lib: {
+      SAFE_CMD, assertSafe, VREF, MAP_T, NTC_TABLE, NTC_PULLUP, PID_INFO, SECTIONS, V5_GROUP, OIL_TAGS,
+      pctToVolts, voltsToPct, mapKpaToVolts, mapVoltsToKpa, ntcOhms, ntcVolts, ntcVoltsToTemp,
+      decodePid, parsePidResponse, parseAtrv, parseSupportBitmap, readSupport,
+      supplyCheck, supplySeries, sensorVolts, sensorHint,
+      Vigia5V, GlitchDetector, WiggleSession, wiggleSchedule, panelSchedule,
+      Pacer, makeReader, runLoop,
+      oilEvent, oilCorrelate, t1500Progress,
+      redScore, LampDetector,
+      rippleStats, crankVerdict, CrankWatcher,
+      storeLoad, storeSave, exportData, exportText, textFromExport, med, mean, std
+    }
+  };
+  return M;
+});
+
+</script>
 <script>
-const APP_VER='v0.9.7-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.8-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -1615,7 +2684,7 @@ function sessReopen(why,gap){
    Lê ATRV (só o adaptador) a cada 3 s; subiu ≥0,3 V → reabre na hora; senão tenta reabrir a cada 15 s (antes, a gravação automática já mandava 010C a cada 10 s nesse estado).
    Fechada por você (parar gravação, app escondido, desconectar): nada vai sozinho à linha K (modo seguro); só um pedido seu ou do Claude reabre. */
 async function sessWatch(){if(SESS.watching)return;SESS.watching=true;try{await sessWatch1()}finally{SESS.watching=false}}
-async function sessWatch1(){if(!T||!proto||obdInit||SESS.busy||logging||BUS.halt||LINK.on||!SESS.closed||!SESS.engOff||CK.run||bat||(typeof AUTO!=='undefined'&&AUTO.run)||!arVisible())return;
+async function sessWatch1(){if(!T||!proto||obdInit||SESS.busy||logging||(typeof J3Eletrico!=='undefined'&&J3Eletrico.busy())||BUS.halt||LINK.on||!SESS.closed||!SESS.engOff||CK.run||bat||(typeof AUTO!=='undefined'&&AUTO.run)||!arVisible())return;
  const now=Date.now();if(now-SESS.vT<REOPEN_V_MS)return;SESS.vT=now;
  const v=vRead(await cmd('ATRV',1500));if(v==null)return;
  if(SESS.vBase==null||v<SESS.vBase)SESS.vBase=v;
@@ -2971,8 +4040,8 @@ function wipeAll(){if(logging||CK.run||T)return false;let n=0,fail=0;
 $('bWipeYes').onclick=()=>wipeAll();
 renderPr();
 /* ---------- telas (início, check-up, viagem, códigos, avançado), status da tela inicial e guia de primeiro uso ---------- */
-const VIEWS=['home','auto','ck','log','dtc','adv'];let curView='home';
-function view(n,push){if(!VIEWS.includes(n))n='home';curView=n;for(const v of VIEWS){try{const e=$('v_'+v);if(e)e.hidden=v!==n}catch(x){}}
+const VIEWS=['home','auto','ck','log','dtc','adv','ele'];let curView='home';
+function view(n,push){if(!VIEWS.includes(n))n='home';if(n!=='ele')try{if(typeof J3Eletrico!=='undefined')J3Eletrico.stop()}catch(x){}curView=n;for(const v of VIEWS){try{const e=$('v_'+v);if(e)e.hidden=v!==n}catch(x){}}
  if(n==='home')try{homeSt()}catch(x){}
  try{if(push&&globalThis.history?.pushState)history.pushState({v:n},'','#'+n)}catch(x){}
  try{globalThis.scrollTo?.(0,0)}catch(x){}}
@@ -3093,6 +4162,7 @@ function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacot
  try{D.oleo={conectado:oilOn(),ultima_leitura:oil.t?{pressao_bar:oil.P,luz:oil.L,bateria_modulo_v:oil.OV,em:cldIso(oil.t)}:null,luz_acendeu:oilStats.lampOn,luz_com_pressao_boa:oilStats.lampOnGood,luz_com_pressao_baixa:oilStats.lampOnLow,pressao_baixa_sem_luz:oilStats.lowNoLamp}}catch(e){D.oleo=null}
  try{const G=clGet();D.diagnostico_conexao=G?{inicio:G.when?cldIso(G.when):null,motivo:G.why,resultado:G.result,tentativa_vencedora:G.win,conexao_anterior:!!G.anterior,versao_app:G.app,linhas:clTextLines(G,250).slice(1)}:null}catch(e){D.diagnostico_conexao={erro:e.message}}
  try{D.apagamentos=clrLogLoad().slice(-5).map(x=>({em:cldIso(x.t),por:x.por==='claude'?'Claude (modo remoto)':'você no celular',demonstracao:!!x.demo,apagou:!!x.apagou,antes:x.antes,dados_do_momento_da_falha:x.congelado||null,prontidao_antes:x.prontidao||null,depois:x.depois}))}catch(e){D.apagamentos=[]}
+ try{D.eletrico=typeof J3Eletrico!=='undefined'?J3Eletrico.exportData():null}catch(e){D.eletrico={erro:e.message}}
  D.aviso=DISC;return D}
 function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '+s.med+' / '+s.max+' '+s.unidade+' ('+s.n+')':'—';
  L.push('J3 DIAG — PACOTE PARA ANÁLISE v1');
@@ -3118,6 +4188,7 @@ function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '
  const O=D.oleo;L.push('[ÓLEO] '+(O?(O.conectado?'módulo conectado':'módulo não conectado')+(O.ultima_leitura?' · última pressão '+nv(O.ultima_leitura.pressao_bar)+' bar':'')+' · luz acendeu '+O.luz_acendeu+'x (pressão boa '+O.luz_com_pressao_boa+', baixa '+O.luz_com_pressao_baixa+') · pressão baixa sem luz '+O.pressao_baixa_sem_luz+'x':'—'));
  const CD=D.diagnostico_conexao;if(CD&&CD.linhas){L.push('[DIAGNÓSTICO DA CONEXÃO] '+(CD.inicio?fmtDT(CD.inicio):'—')+' · '+nv(CD.motivo)+' · resultado: '+nv(CD.resultado)+(CD.tentativa_vencedora?' · venceu a tentativa '+CD.tentativa_vencedora.n+' ('+CD.tentativa_vencedora.id+')':'')+(CD.conexao_anterior?' · conexão anterior':''));CD.linhas.forEach(x=>L.push(' '+x))}else L.push('[DIAGNÓSTICO DA CONEXÃO] nenhuma conexão registrada');
  if(D.apagamentos&&D.apagamentos.length){L.push('[APAGAMENTOS] (marco zero: códigos antes e depois de apagar)');D.apagamentos.forEach(a=>{const c=o=>o?([...(o.stored||[]),...(o.pending||[])].join(', ')||'nenhum'):'sem resposta';L.push(' '+fmtDT(a.em)+' · por '+a.por+(a.demonstracao?' (demonstração)':'')+' · antes: '+c(a.antes)+' · depois: '+c(a.depois)+(a.apagou?' · apagado':' · NÃO apagou'))})}
+ if(D.eletrico&&typeof J3Eletrico!=='undefined')try{L.push('');J3Eletrico.textFromExport(D.eletrico).forEach(x=>L.push(x))}catch(e){}
  L.push('[AVISO] '+D.aviso);return L.join('\n')}
 function cldBuild(){const D=cldData(),txt=cldText(D),json=JSON.stringify(D,null,1);
  const full=txt+'\n\n=== JSON (mesmos dados) ===\n'+json+'\n';
@@ -3356,7 +4427,7 @@ async function arTick(){try{
   if(arOffNow()){if(!AR.offSince)AR.offSince=now;if(now-AR.offSince>=AR_CFG.offMs)await arFinish('motor desligado por '+Math.round((now-AR.offSince)/1000)+' s')}else AR.offSince=0}
  else if(!AR.fin&&!AR.busy){
   if(!T&&!obdInit&&arVisible()&&(!AR.lastTry||now-AR.lastTry>=AR_CFG.retryMs))arConnect();
-  else if(T&&proto&&!obdInit&&!logging&&!CK.run&&!AUTO.run&&!bat&&!BUS.halt&&arVisible()&&!AR.poll&&!SESS.closed&&!SESS.busy){
+  else if(T&&proto&&!obdInit&&!logging&&!CK.run&&!AUTO.run&&!bat&&!BUS.halt&&arVisible()&&!AR.poll&&!SESS.closed&&!SESS.busy&&!(typeof J3Eletrico!=='undefined'&&J3Eletrico.busy())){
    const gap=AR.pollFail>=3?AR_CFG.pollSlowMs:AR_CFG.pollMs;if(now-AR.lastPoll>=gap)arPoll()}}
  arPaint()}catch(e){}}
 function arVis(){const vis=arVisible();
@@ -3390,6 +4461,7 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
   if(bat)return'teste de bateria rodando';
   if(AUTO&&AUTO.run)return'diagnóstico automático rodando';
   if(BUS.halt)return'alerta de erros na linha (leitura suspensa)';
+  if((typeof J3Eletrico!=='undefined'&&J3Eletrico.busy()))return'teste elétrico rodando no celular';
   return null};
  const hooks={
   appVer:()=>APP_VER+(demo?' (DEMONSTRAÇÃO)':''),
@@ -3470,6 +4542,25 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
  paint();
  setTimeout(()=>rmResume('app aberto'),0);
  globalThis.J3R=RMT; /* para depuração no console */
+})();
+/* ---------- Teste elétrico e sensores (módulo J3Eletrico, só leitura: ATRV e modo 01) ---------- */
+(function(){
+ if(typeof J3Eletrico==='undefined'||!$('eleRoot'))return;
+ let wl=null;
+ J3Eletrico.init({
+  root:$('eleRoot'),
+  connected:()=>!!T&&!obdInit&&!!proto&&!SESS.busy, /* conversa fechada (SESS.closed) é reaberta pelo próprio pid() abaixo */
+  busy:()=>obdInit?'conectando':CK.run?'check-up rodando':bat?'teste de bateria rodando':(AUTO&&AUTO.run)?'diagnóstico automático rodando':BUS.halt?'alerta de erros na linha (leitura suspensa)':(typeof RMT!=='undefined'&&RMT&&RMT.status&&RMT.status().running)?'modo remoto executando um pedido':(typeof AR!=='undefined'&&(AR.fin||AR.busy))?'gravação automática salvando/conectando':null,
+  isLogging:()=>!!logging,
+  stopLogging:async()=>{if(logging)await $('bLog').onclick()},
+  pid:p=>pid(p,SESS.closed?undefined:{noReopen:true}), /* reabre só se a conversa estava fechada; no meio do teste, 'sem resposta' vira falha registrada */
+  atrv:async()=>vRead(await cmd('ATRV',1500)),
+  supported:()=>supported,
+  fuel:()=>fuelNow(),
+  addEvent:t=>addEvent('Teste elétrico — '+t),
+  lastRow:()=>logging?rows[rows.length-1]||null:null,
+  wake:async on=>{try{if(on){if(!wl)wl=await navigator.wakeLock?.request('screen')}else{await wl?.release();wl=null}}catch(e){}}
+ });
 })();
 
 }
