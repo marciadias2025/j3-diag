@@ -4696,7 +4696,8 @@ try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(R
  function rsManual(why){$('rsHint').hidden=false;const i=$('rsTok');i.classList?.add('hl');try{i.focus?.()}catch(e){}rsSay(why,'err')}
  $('rsEye').onclick=()=>{const i=$('rsTok');i.type=i.type==='password'?'text':'password';rsEyePaint()};
  $('rsPaste').onclick=async()=>{let txt=null;
-  try{if(globalThis.navigator?.clipboard?.readText)txt=await navigator.clipboard.readText();else return rsManual('Este navegador não deixa o app colar sozinho. Toque e segure no campo e escolha Colar.')}
+  rsSay('Lendo o que você copiou… Se o celular perguntar, toque em Permitir.');
+  try{if(globalThis.navigator?.clipboard?.readText)txt=await Promise.race([navigator.clipboard.readText(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('tempo')),5000))]);else return rsManual('Este navegador não deixa o app colar sozinho. Toque e segure no campo e escolha Colar.')}
   catch(e){return rsManual('O celular não deixou o app ler o que você copiou. Toque e segure no campo e escolha Colar.')}
   const c=J3Remote.cleanToken(txt);if(!c)return rsManual('Não há nada copiado. Copie o token no GitHub (botão de copiar ao lado do código) e volte aqui.');
   $('rsTok').value=c;$('rsTok').classList?.remove('hl');$('rsHint').hidden=true;const k=J3Remote.checkToken(c);
