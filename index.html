@@ -10,6 +10,7 @@
 <style>
 :root{color-scheme:dark;--bg:#101416;--pn:#192024;--ln:#2a3338;--ink:#e9eef0;--mut:#93a1a8;--ac:#3fb6a8;--warn:#e8a33d;--bad:#e5534b;--ok:#57c27a}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important} /* v0.9.6: botões grandes (display:grid) ignoravam o atributo hidden (ex.: Conectar aparecia conectado) */
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0}
 button{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);padding:8px 14px;cursor:pointer}
@@ -35,7 +36,7 @@ pre{overflow-x:auto;white-space:pre-wrap;font-size:13px;background:#0b0f10;paddi
 #rmBanner[hidden]{display:none!important}
 body.ar-on{padding-bottom:96px}
 #arSec .arTog{display:flex;gap:12px;align-items:center;font-size:20px}#arSec .arTog input{width:28px;height:28px}
-body.rm-on{padding-top:92px}
+body.rm-on{padding-top:40px}
 .rmtile small b{color:var(--ok)}
 #rmFirst ol{margin:8px 0 0;padding-left:22px}#rmFirst li{margin:6px 0;font-size:16px}
 #rmSec label{display:block;margin-top:10px}
@@ -43,16 +44,40 @@ body.rm-on{padding-top:92px}
 #rmMsg.ok{color:var(--ok)}#rmMsg.err{color:var(--bad)}
 </style>
 <!-- Modo remoto: faixa roxa fixa no topo, visível em todas as telas enquanto ligado -->
-<div id="rmBanner" hidden role="status" style="position:fixed;left:0;right:0;top:0;z-index:9999;background:#5b21b6;color:#fff;padding:10px 12px;box-shadow:0 2px 8px #0006">
- <div style="display:flex;gap:10px;align-items:center">
-  <div style="flex:1;min-width:0"><b id="rmBannerTxt">Modo remoto ligado</b><div id="rmBannerSub" style="font-size:13px;opacity:.9"></div></div>
-  <button id="rmBannerStop" style="background:#dc2626;color:#fff;font-size:18px;font-weight:700;padding:14px 16px;border:0;border-radius:10px;min-width:44%">Parar modo remoto</button>
- </div>
+<div id="rmBanner" hidden role="status">
+ <span id="rmBannerTxt">Claude conectado · aguardando pedidos</span><span id="rmBannerSub" class="rmsub"></span>
+ <button id="rmBannerStop" style="background:#dc2626;color:#fff;border:0" aria-label="Parar modo remoto">Parar</button>
 </div>
 <style>
+/* v0.9.6: faixa roxa fina (40 px, uma linha) */
+#rmBanner{position:fixed;left:0;right:0;top:0;z-index:9999;height:40px;background:#5b21b6;color:#fff;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;box-shadow:0 2px 6px #0006;font-size:15px;font-weight:600}
+#rmBannerTxt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rmBanner .rmsub{display:none}
+#rmBannerStop{position:relative;height:40px;min-height:40px;min-width:88px;border-radius:0;font-size:17px;font-weight:700;padding:0 16px}
+#rmBannerStop::after{content:"";position:absolute;left:0;right:0;top:0;bottom:-8px} /* área de toque de 48 px */
+/* tela inicial compacta */
+.strip{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;justify-content:space-between;width:100%;min-height:48px;margin-top:4px;padding:6px 10px;background:var(--pn);border:1px solid var(--ln);border-radius:12px;font-size:15px;font-weight:600;color:var(--ink);text-align:left}
+.strip .sd{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:13px;letter-spacing:-.1px}
+@media (max-width:480px){#st{display:none}header .mut{font-size:13px}} /* no celular a faixa de status substitui o status do cabeçalho */
+.strip .sd i{width:10px;height:10px;border-radius:99px;background:#6b7a80;display:inline-block;flex:none}
+.strip .sd em{font-style:normal}
+.strip .sd.ok i{background:#4ade80}.strip .sd.wa i{background:#fbbf24}.strip .sd.bad i{background:#f87171}.strip .sd.rm i{background:#c4b5fd}.strip .sd.rec i{background:#ef4444;box-shadow:0 0 0 3px #ef444455}
+button.main{display:block;width:100%;margin-top:12px;min-height:104px;border-radius:18px;padding:14px 18px;text-align:left;border:0;background:var(--ac);color:#04201c}
+button.main b{display:block;font-size:28px;line-height:1.15}
+button.main small{display:block;font-size:16px;font-weight:500;opacity:.9;margin-top:4px}
+button.main.key{background:#f5b440;color:#231400}button.main.rec{background:#b91c1c;color:#fff}button.main.busy{background:#2a3338;color:var(--ink)}
+.sec3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.sec3 button{min-height:64px;padding:6px 4px;font-size:16px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15;text-align:center;border-color:#3a464c}
+.sec3 button span{font-size:18px;color:var(--ac)}
+.okcard{border-color:var(--ok);color:var(--ok);font-weight:700;margin-top:10px}
+button.clrbig{width:100%;margin-top:12px;border-color:var(--bad);color:#fff;background:#7f1d1d}
+button.clrbig .ic{color:#fff}
+button.big1{min-height:56px;font-size:18px;font-weight:700}
+#homeMore{margin-top:6px}
+#updNote a{color:var(--ac)}
 header{background:#0b0f10;border-bottom:1px solid var(--ln)}
-header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-header h1{font-size:30px}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+header h1{font-size:24px}
 #st{font-size:14px;padding:6px 12px;border-radius:99px;background:var(--pn);border:1px solid var(--ln)}
 #st.on{color:var(--ok);border-color:var(--ok)}#st.err{color:var(--bad);border-color:var(--bad)}
 </style>
@@ -124,14 +149,28 @@ details.adv>section>h2{display:none}
 <div id="lsWarn" class="card banner" hidden role="alert"><b>Não consegui salvar no celular (memória cheia ou modo anônimo).</b><p class="mut">O que você fizer agora pode se perder ao fechar o app. Exporte seus dados em Avançado &rsaquo; Seus dados, ou apague capturas e históricos antigos. Fora do modo anônimo o app consegue guardar.</p><div class="row"><button id="bLsWarnOk">Entendi</button></div></div>
 <div id="busBox" hidden class="card" style="border-color:var(--bad)"><b id="busTxt">Possível interferência ou mau contato — o painel fez algo estranho agora? (velocímetro, luzes)</b><p class="mut" id="busSub">A gravação parou e o app fechou a conversa com o carro. Sua resposta fica registrada no relatório.</p><div class="row"><button class="dan" id="bBusSim">Sim, o painel fez algo estranho</button><button id="bBusNao">Não, o painel estava normal</button></div></div>
 <div class="view" id="v_home">
-<div id="homeSt" class="card mut"></div>
+<!-- v0.9.6: tela inicial para uma mão no carro: faixa de status, um botão grande que muda com o estado, 3 botões, o resto em "Mais" -->
+<button id="strip" class="strip" aria-expanded="false" aria-controls="homeSt" aria-label="Status: toque para ver detalhes"><span class="sd" id="sdA"><i></i>adaptador</span><span class="sd" id="sdC"><i></i>carro</span><span class="sd" id="sdR"><i></i>remoto</span><span class="sd" id="sdG"><i></i><em id="sdGt">parado</em></span></button>
+<div id="homeSt" class="card mut" hidden></div>
+<p id="clrNote" class="card okcard" hidden role="status"></p>
+<button class="main" id="bMain"><b id="bMainT">Conectar</b><small id="bMainS">Adaptador azul · motor desligado, chave ligada</small></button>
+<div id="protoAsk" hidden class="card" style="border-color:var(--warn)"><b>O carro não respondeu nos protocolos da linha K.</b><p class="mut">Posso deixar o adaptador procurar sozinho entre todos os protocolos. Isso manda sinais de teste para vários módulos do carro, por isso só faça com o <b>motor desligado e a chave ligada</b>.</p><div class="row"><button id="bProtoYes">Procurar sozinho agora</button><button id="bProtoNo">Agora não</button></div></div>
+<div id="arDone" hidden style="margin-top:10px"><b id="arDoneT">Viagem salva</b><p class="mut" id="arDoneSub"></p>
+<button class="big cld" id="bArSend"><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small>Abre o compartilhar do Android com o pacote desta viagem: escolha o app Claude.</small></button></div>
+<nav class="sec3" aria-label="Atalhos"><button id="bSecDtc" data-go="dtc"><span aria-hidden="true">!</span>Códigos</button><button id="bSecCld" class="cld" disabled><span aria-hidden="true">&#8599;</span>Enviar p/ Claude</button><button id="bSecMore" aria-expanded="false" aria-controls="homeMore"><span aria-hidden="true">&#8943;</span>Mais</button></nav>
+<div id="homeMore" hidden>
+<style>
+.alert{border-left:4px solid var(--warn)}
+.alert b{color:var(--warn)}
+</style>
+<section class="card alert">
+<b>Luz de injeção piscando = falha de combustão.</b> Enquanto ela piscar, evite acelerar fundo e subir giro: o combustível que não queima superaquece o catalisador. <b>Luz do óleo acesa com o motor ligado:</b> pare em local seguro, desligue o motor e só então confira o nível (rodar sem pressão de óleo pode fundir o motor em minutos). Este app ajuda a achar a causa, não substitui o teste de pressão com manômetro.
+</section>
 <section class="card" id="arSec">
 <label class="arTog"><input type="checkbox" id="arOn" checked> <b>Gravação automática</b></label>
 <p class="mut" id="arSt" style="margin:6px 0 0">Liga sozinha: conecta no adaptador, começa a gravar quando o motor pega e, quando o motor desliga, lê os códigos (só leitura) e salva o pacote da viagem. Deixe o app aberto na tela.</p>
 <button class="big pri" id="bArConn" hidden><span class="ic" aria-hidden="true">&#9654;</span>Conectar<small>Só na primeira vez: escolha o adaptador azul. Depois o app conecta e grava sozinho.</small></button>
 <p id="arHidden" class="mut badline" hidden>O app saiu da tela durante a gravação. Deixe o app na tela (pode ficar com o brilho baixo): em segundo plano o Android pode parar a gravação.</p>
-<div id="arDone" hidden style="margin-top:10px"><b id="arDoneT">Viagem salva</b><p class="mut" id="arDoneSub"></p>
-<button class="big cld" id="bArSend"><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small>Abre o compartilhar do Android com o pacote desta viagem: escolha o app Claude.</small></button></div>
 <details style="margin-top:8px"><summary class="mut">Viagens salvas neste celular</summary><div id="arTrips" class="mut"></div></details>
 </section>
 <button class="big pri auto" id="bAuto"><span class="ic" aria-hidden="true">&#9654;</span>Diagnóstico automático: eu só ligo a chave<small>Um toque: o app conecta no adaptador azul, lê tudo do carro (só leitura, nunca apaga) e abre o envio para o Claude.</small></button>
@@ -144,28 +183,6 @@ details.adv>section>h2{display:none}
 <div class="cldwrap"><button class="big cld" id="bCldHome" disabled><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small id="cldHomeSm">Faça uma leitura primeiro (check-up, códigos ou gravação). Depois o Claude lê tudo de uma vez.</small></button></div>
 <div class="cldwrap"><button class="big cld rmtile" id="rmTile" data-goel="rmSec"><span class="ic" aria-hidden="true">&#8644;</span>Modo remoto (Claude)<small id="rmTileSm">desligado</small></button>
 <div class="row" style="margin-top:8px"><button class="pri" id="rmTileOn" hidden>Ligar</button><button class="dan" id="rmTileOff" hidden>Parar modo remoto</button></div></div>
-<details class="adv" id="rmFirst"><summary>Primeira vez no modo remoto</summary>
-<section class="card">
-<p class="mut">Com o modo remoto ligado, o Claude pede leituras e o app responde sozinho. Só leitura: ele nunca apaga códigos nem muda nada no carro. Você faz isto uma vez:</p>
-<ol>
-<li>Abra <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (entre na sua conta do GitHub, se pedir).</li>
-<li>Em <b>Token name</b> escreva <b>J3 Diag celular</b>. Em <b>Expiration</b> escolha <b>30 days</b>.</li>
-<li>Em <b>Repository access</b> marque <b>Only select repositories</b> e escolha só <b>marciadias2025/j3-diag-relay</b>.</li>
-<li>Em <b>Permissions</b> &rsaquo; <b>Repository permissions</b>, em <b>Contents</b> escolha <b>Read and write</b>. Não mexa no resto.</li>
-<li>Toque em <b>Generate token</b> e copie o código (começa com <b>github_pat_</b>). <b>Não mande esse código no chat nem para ninguém.</b></li>
-<li>Volte aqui, abra <button class="lnk" data-goel="rmSec">Avançado &rsaquo; Modo remoto</button>, cole o código e toque em <b>Salvar neste celular</b>.</li>
-<li>Toque em <b>Testar conexão</b>. Se der certo, conecte o adaptador e toque em <b>Ligar</b>.</li>
-</ol>
-<p class="mut">Depois de 30 dias o código vence: é só criar outro do mesmo jeito. Deixe o app aberto com a tela ligada enquanto o modo remoto estiver ligado.</p>
-</section>
-</details>
-<style>
-.alert{border-left:4px solid var(--warn)}
-.alert b{color:var(--warn)}
-</style>
-<section class="card alert">
-<b>Luz de injeção piscando = falha de combustão.</b> Enquanto ela piscar, evite acelerar fundo e subir giro: o combustível que não queima superaquece o catalisador. <b>Luz do óleo acesa com o motor ligado:</b> pare em local seguro, desligue o motor e só então confira o nível (rodar sem pressão de óleo pode fundir o motor em minutos). Este app ajuda a achar a causa, não substitui o teste de pressão com manômetro.
-</section>
 <style>
 .conn{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .conn button{text-align:left;padding:12px}
@@ -180,10 +197,10 @@ details.adv>section>h2{display:none}
 <button id="bDemo">Modo demonstração<small>Simula o carro, sem adaptador</small></button>
 </div>
 <div class="row" style="margin-top:10px"><button id="bDisc" disabled>Desconectar</button><span id="proto" class="mut"></span></div>
-<div id="protoAsk" hidden class="card" style="border-color:var(--warn)"><b>O carro não respondeu nos protocolos da linha K.</b><p class="mut">Posso deixar o adaptador procurar sozinho entre todos os protocolos. Isso manda sinais de teste para vários módulos do carro, por isso só faça com o <b>motor desligado e a chave ligada</b>.</p><div class="row"><button id="bProtoYes">Procurar sozinho agora</button><button id="bProtoNo">Agora não</button></div></div>
 </section>
 <button class="advbtn" data-go="adv">Avançado<small>Teste da central, óleo, modo seguro, modo remoto, prontuário, privacidade, console</small></button>
-<p class="mut foot"><span class="appver"></span> · <button class="lnk" data-goel="termsSec">Termos de uso</button> · <button class="lnk" id="bOnbOpen2">Como usar</button></p>
+</div>
+<p class="mut foot"><span class="appver"></span> · <span id="updNote">Atualizações: conferindo…</span> · <button class="lnk" data-goel="termsSec">Termos de uso</button> · <button class="lnk" id="bOnbOpen2">Como usar</button></p>
 </div>
 <div class="view" id="v_auto" hidden>
 <div class="vbar"><button class="back" data-go="home" aria-label="Voltar ao início">&larr; Início</button><h2>Diagnóstico automático</h2></div>
@@ -268,12 +285,13 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <section class="card">
 <h2 style="font-size:20px">Códigos de falha</h2>
 <p class="mut">Lê os códigos guardados (03), pendentes (07) e permanentes (0A). Os pendentes são os que aparecem e somem: anote-os.</p>
-<div class="row"><button class="pri" id="bDtc" disabled>Ler códigos</button><button id="bFF" disabled>Dados do momento da falha</button><button class="dan" id="bClr" disabled>Apagar códigos</button></div>
-<p class="mut disc">Ferramenta de apoio: não substitui mecânico. Apagar códigos não conserta defeito. Não use o app dirigindo.</p>
-<div id="clrBox" hidden class="card" style="border-color:var(--bad)"><b>Apagar mesmo?</b><p class="mut">Os códigos lidos já ficam salvos no relatório abaixo. Depois de apagar, a central perde o histórico e os testes de prontidão recomeçam. <b>Apagar códigos não conserta defeito:</b> se a causa continuar, a luz volta. Faça com o carro parado, motor desligado e chave ligada.</p><div class="row"><button class="dan" id="bClrYes">Sim, apagar</button><button id="bClrNo">Cancelar</button></div></div>
-<div id="clrMsg" class="mut"></div>
+<div class="row"><button class="pri" id="bDtc" disabled>Ler códigos</button><button id="bFF" disabled>Dados do momento da falha</button></div>
 <div id="mil" class="mut" style="margin-top:10px"></div>
 <div id="dtcList"></div>
+<button class="big dan clrbig" id="bClr" disabled hidden><span class="ic" aria-hidden="true">&#10005;</span>Apagar códigos<small>Um toque e uma confirmação. O app confere motor desligado e carro parado, apaga, lê de novo e salva o marco zero.</small></button>
+<p class="mut disc">Ferramenta de apoio: não substitui mecânico. Apagar códigos não conserta defeito. Não use o app dirigindo.</p>
+<div id="clrBox" hidden class="card" style="border-color:var(--bad)"><b>Apagar mesmo?</b><p class="mut">Os códigos lidos já ficam salvos no relatório abaixo. Depois de apagar, a central perde o histórico e os testes de prontidão recomeçam. <b>Apagar códigos não conserta defeito:</b> se a causa continuar, a luz volta. Faça com o carro parado, motor desligado e chave ligada.</p><div class="row"><button class="dan big1" id="bClrYes">Sim, apagar</button><button id="bClrNo">Cancelar</button></div></div>
+<div id="clrMsg" class="mut" role="status"></div>
 <div id="dtcCld" hidden class="row" style="margin-top:10px"><button class="pri cld" id="bCldDtc">Enviar para o Claude</button><span class="mut">Manda os códigos, a análise e o histórico para o Claude ler.</span></div>
 <div id="ffBox"></div>
 <p class="mut" style="margin-top:10px">O app procura uma causa comum entre os códigos (fio, terra, alimentação) sozinho quando você lê. <button class="lnk" data-goel="patCard">Ver a análise de padrão</button></p>
@@ -446,7 +464,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <section class="card" id="rmSec">
  <h2 style="font-size:20px">Modo remoto (Claude)</h2>
  <p>Com o modo remoto ligado, o Claude manda <b>pedidos de leitura</b> e este app executa e devolve os resultados, sem você tocar em nada. Deixe o app aberto, a tela ligada e o adaptador conectado.</p>
- <p class="mut"><b>O que o Claude pode pedir:</b> ler códigos, ler valores do motor, acompanhar valores ao vivo (até 2 min), falhas por cilindro, identificação da central, prontidão, avaliação do adaptador, começar/parar gravação, enviar gravação e pacote. <b>O que ele NÃO pode:</b> apagar códigos, mudar nada na central, mandar comandos livres ao adaptador. Tudo que chega fora dessa lista é recusado e avisado.</p>
+ <p class="mut"><b>O que o Claude pode pedir:</b> ler códigos, ler valores do motor, acompanhar valores ao vivo (até 2 min), falhas por cilindro, identificação da central, prontidão, avaliação do adaptador, começar/parar gravação, enviar gravação e pacote. <b>O que ele NÃO pode:</b> apagar códigos (a não ser que você ligue a permissão abaixo), mudar nada na central, mandar comandos livres ao adaptador. Tudo que chega fora dessa lista é recusado e avisado.</p>
  <label>Repositório do canal (privado)
   <input id="rmRepo" value="marciadias2025/j3-diag-relay" placeholder="marciadias2025/j3-diag-relay" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
  <label>Token do GitHub (fine-grained, só esse repositório)
@@ -457,6 +475,8 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
   <button id="rmSave">Salvar neste celular</button>
   <button id="rmTest">Testar conexão</button>
  </div>
+ <label class="arTog rmclr"><input type="checkbox" id="rmAllowClr"> <b>Permitir que o Claude apague códigos</b></label>
+ <p class="mut" style="margin:4px 0 0">Desligado de fábrica. Ligado, o Claude pode pedir para apagar: o app lê e guarda os códigos antes (marco zero), confere motor desligado e carro parado, apaga uma vez, lê de novo e mostra o aviso na tela. Ele continua sem poder mandar comandos livres ao adaptador.</p>
  <p>Estado: <b id="rmState">desligado</b></p>
  <div class="row">
   <button id="rmStart" class="pri">Ligar modo remoto</button>
@@ -474,6 +494,21 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
   </ul>
  </details>
  <button id="rmWipe" class="dan">Apagar token deste celular</button>
+</section>
+</details>
+<details class="adv" id="rmFirst"><summary>Primeira vez no modo remoto</summary>
+<section class="card">
+<p class="mut">Com o modo remoto ligado, o Claude pede leituras e o app responde sozinho. Só leitura: ele nunca apaga códigos nem muda nada no carro. Você faz isto uma vez:</p>
+<ol>
+<li>Abra <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (entre na sua conta do GitHub, se pedir).</li>
+<li>Em <b>Token name</b> escreva <b>J3 Diag celular</b>. Em <b>Expiration</b> escolha <b>30 days</b>.</li>
+<li>Em <b>Repository access</b> marque <b>Only select repositories</b> e escolha só <b>marciadias2025/j3-diag-relay</b>.</li>
+<li>Em <b>Permissions</b> &rsaquo; <b>Repository permissions</b>, em <b>Contents</b> escolha <b>Read and write</b>. Não mexa no resto.</li>
+<li>Toque em <b>Generate token</b> e copie o código (começa com <b>github_pat_</b>). <b>Não mande esse código no chat nem para ninguém.</b></li>
+<li>Abra <button class="lnk" data-goel="rmSec">Modo remoto (Claude)</button> (logo acima), cole o código e toque em <b>Salvar neste celular</b>.</li>
+<li>Toque em <b>Testar conexão</b>. Se der certo, conecte o adaptador e toque em <b>Ligar</b>.</li>
+</ol>
+<p class="mut">Depois de 30 dias o código vence: é só criar outro do mesmo jeito. Deixe o app aberto com a tela ligada enquanto o modo remoto estiver ligado.</p>
 </section>
 </details>
 <details class="adv" id="adv_priv"><summary>Seus dados (privacidade)</summary>
@@ -559,7 +594,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
  *   results/<id>.json                           o app escreve: resultado final
  *   telemetry/<AAAA-MM-DD>/<sessão>-<seq>.json  o app escreve: lote de leituras da gravação (no máx. 1 a cada 30 s)
  *   state/app.json                              o app sobrescreve: hello / batimento (60 s) / bye
- * Só comandos de LEITURA da lista branca. Nunca apaga códigos, nunca manda texto livre ao adaptador.
+ * Só comandos da lista branca: leitura, e apagar códigos (clear_dtc) apenas com a permissão ligada no celular. Nunca manda texto livre ao adaptador.
  * Token: fine-grained, só esse repositório, só "Contents: Read and write". Fica só no celular (localStorage).
  * Funciona no navegador (window.J3Remote) e no Node (testes).
  */
@@ -581,7 +616,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     preSessionMs: 10e3,        /* comando criado antes de ligar o modo remoto nunca executa */
     sampleMaxS: 120, pidsMax: 12, samplePidsMax: 8,
     hzK: 2, hzCan: 5,          /* ciclos por segundo: linha K no máximo 2 */
-    outMax: 40, cmdQueueMax: 5, seenMax: 500, minutesMax: 180, logMax: 2000, newFilesPerPoll: 5,
+    outMax: 40, teleEvMax: 30, teleCapMax: 5, cmdQueueMax: 5, seenMax: 500, minutesMax: 180, logMax: 2000, newFilesPerPoll: 5,
   };
   const DEF = { pollMs: 7000, telemetryMs: 30000, heartbeatMs: 60000, minutes: 30 };
 
@@ -599,6 +634,9 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     stop_recording:  { label: 'parar a gravação', bus: false, keys: [] },
     get_log:         { label: 'enviar a gravação', bus: false, keys: ['last', 'since', 'events'] },
     get_package:     { label: 'enviar o pacote de diagnóstico', bus: false, keys: [] },
+    /* v0.9.6: apagar códigos SÓ se a dona ligou "Permitir que o Claude apague códigos" no celular (hooks.allowClear() === true);
+       exige args {confirm:"APAGAR"}; o app confere motor desligado e carro parado antes do 04 e salva o marco zero */
+    clear_dtc:       { label: 'apagar códigos de falha (permissão ligada no celular)', bus: true, keys: ['confirm'] },
   };
   const FORBIDDEN = /clear|apag|erase|reset|write|raw|^at|^st|^vt|^0?4$|flash|program|actuat|routine|security/i;
   const PID_RE = /^[0-9A-F]{2}$/;
@@ -662,6 +700,10 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       if (!Number.isFinite(hz) || hz <= 0 || hz > LIMITS.hzCan) return { ok: false, err: 'hz: até ' + LIMITS.hzCan + ' (linha K: o app limita a ' + LIMITS.hzK + ')' };
       n.seconds = Math.round(s); n.hz = hz;
     }
+    if (o.cmd === 'clear_dtc') {
+      if (a.confirm !== 'APAGAR') return { ok: false, err: 'clear_dtc exige args {"confirm":"APAGAR"}' };
+      n.confirm = 'APAGAR';
+    }
     if (o.cmd === 'get_log') {
       const last = a.last == null ? 300 : a.last;
       if (!Number.isInteger(last) || last < 1 || last > LIMITS.logMax) return { ok: false, err: 'last: 1 a ' + LIMITS.logMax };
@@ -696,7 +738,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     const S = {
       on: false, cfg: null, etag: null, sessionStart: 0, until: 0, skew: 0, backoffUntil: 0, fails: 0,
       out: [], cmdQ: [], running: null, runP: null, seen: [], lastPoll: 0, lastTele: 0, lastBeat: 0, lastRowT: 0,
-      seq: 0, timer: null, startedRecording: false, session: null, stateSha: null, lastErr: '', rate: null,
+      seq: 0, lastEvT: 0, lastCapT: 0, timer: null, startedRecording: false, session: null, stateSha: null, lastErr: '', rate: null,
       stats: { polls: 0, p304: 0, puts: 0, cmds: 0, rejected: 0 }, lastCmd: null, lastOk: 0,
     };
 
@@ -801,7 +843,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       const mins = Math.min(LIMITS.minutesMax, Math.max(1, +minutes || S.cfg.minutes));
       S.sessionStart = serverNow(); S.until = now() + mins * 60e3; S.session = 'r' + S.sessionStart.toString(36);
       S.etag = null; S.cmdQ = []; S.out = []; S.startedRecording = false; S.seq = 0;
-      S.lastTele = now(); S.lastBeat = now(); S.lastPoll = 0; S.lastRowT = now() - 1;
+      S.lastTele = now(); S.lastBeat = now(); S.lastPoll = 0; S.lastRowT = now() - 1; S.lastEvT = now() - 1; S.lastCapT = now() - 1;
       /* escreve state/app.json: confirma a permissão de escrita antes de dizer "ligado" */
       const w = await writeState({ type: 'hello', commands: Object.keys(CMDS), until: new Date(serverNow() + mins * 60e3).toISOString() });
       if (!w.ok) return { ok: false, msg: w.msg };
@@ -884,6 +926,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       /* pedido de antes de ligar o modo remoto: nunca executa (nem responde) */
       if (Number.isFinite(msg.ts) && msg.ts < S.sessionStart - LIMITS.preSessionMs) { markSeen(fileId); return; }
       markSeen(fileId);
+      if (msg.cmd === 'clear_dtc' && safe(() => hooks.allowClear()) !== true) return reject(Object.assign({}, msg, { id: fileId }), 'não autorizado no celular');
       const v = validateCommand(msg, fileId);
       if (!v.ok) return reject(Object.assign({}, msg, { id: fileId }), v.err);
       if (msg.expires <= sn) return reject(msg, 'expirado', 'expired');
@@ -957,6 +1000,11 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
           rows = rows.slice(-a.last);
           return { rows: compactRows(rows), events: a.events ? jsonable((safe(() => hooks.events()) || []).slice(-200)) : undefined };
         }
+        case 'clear_dtc': {
+          if (safe(() => hooks.allowClear()) !== true) throw new Error('não autorizado no celular'); /* a dona pode desligar a permissão depois do pedido entrar na fila */
+          if (typeof hooks.clearDtcs !== 'function') throw new Error('este app não sabe apagar códigos');
+          return jsonable(await hooks.clearDtcs());
+        }
         case 'get_package': return { package: jsonable(await hooks.buildPackage()) };
       }
       throw new Error('comando desconhecido');
@@ -994,13 +1042,21 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
     function telemetry() {
       const t = now();
       const rows = (safe(() => hooks.rows()) || []).filter(r => r && r.t > S.lastRowT);
-      if (rows.length && t - S.lastTele >= cfgT.telemetryMs) {
+      /* v0.9.6: eventos e capturas da caixa-preta novos desde o último lote (no máx. 30 e 5 por lote; o resto vai no próximo) */
+      const tms = x => (x instanceof Date ? x.getTime() : +x);
+      const evs = (safe(() => hooks.events()) || []).filter(e => e && Number.isFinite(tms(e.t)) && tms(e.t) > S.lastEvT).slice(0, LIMITS.teleEvMax);
+      const cps = (safe(() => hooks.captures && hooks.captures()) || []).filter(c => c && Number.isFinite(+c.t) && +c.t > S.lastCapT).slice(0, LIMITS.teleCapMax);
+      if ((rows.length || evs.length || cps.length) && t - S.lastTele >= cfgT.telemetryMs) {
         const step = Math.max(1, Math.ceil(rows.length / 60)); /* no máx. ~60 linhas por lote */
         const pick = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
-        S.lastRowT = rows[rows.length - 1].t; S.lastTele = t;
+        if (rows.length) S.lastRowT = rows[rows.length - 1].t; S.lastTele = t;
+        if (evs.length) S.lastEvT = tms(evs[evs.length - 1].t);
+        if (cps.length) S.lastCapT = +cps[cps.length - 1].t;
         const seq = ++S.seq;
         queue('telemetry/' + day(serverNow()) + '/' + S.session + '-' + String(seq).padStart(5, '0') + '.json',
-          { type: 'telemetry', seq, session: S.session, state: appState(), rows: compactRows(pick), dropped: rows.length - pick.length });
+          { type: 'telemetry', seq, session: S.session, state: appState(), rows: compactRows(pick), dropped: rows.length - pick.length,
+            events: evs.map(e => ({ t: new Date(tms(e.t)).toISOString(), txt: String(e.txt || '').slice(0, 300) })),
+            caixa_preta: jsonable(cps.map(c => ({ em: c.em || new Date(+c.t).toISOString(), motivos: c.motivos || [], leituras: c.leituras || 0, resumo: c.resumo || null }))) });
       }
       if (t - S.lastBeat >= cfgT.heartbeatMs) { S.lastBeat = t; queueState({ type: 'heartbeat', seq: S.seq }); }
     }
@@ -1076,8 +1132,10 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       $('rmStart').hidden = st.on; $('rmStop').hidden = !st.on;
       if (banner) {
         banner.hidden = !st.on;
-        $('rmBannerTxt').textContent = st.running ? 'Claude pediu: ' + (st.lastCmd && st.lastCmd.label) + '…' : st.lastCmd ? 'Último pedido do Claude: ' + st.lastCmd.label : 'Modo remoto ligado: o Claude pode pedir leituras.';
-        $('rmBannerSub').textContent = 'Só leitura · desliga sozinho em ' + Math.ceil(st.leftS / 60) + ' min' + (st.lastErr ? ' · ' + st.lastErr : '');
+        /* v0.9.6: faixa fina de uma linha */
+        const hm = t => { try { return new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
+        $('rmBannerTxt').textContent = 'Claude conectado · ' + (st.running ? 'executando: ' + (st.lastCmd && st.lastCmd.label) : st.lastCmd ? 'última ação ' + hm(st.lastCmd.t) : 'aguardando pedidos');
+        $('rmBannerSub').textContent = (st.lastErr ? st.lastErr + ' · ' : '') + 'desliga sozinho em ' + Math.ceil(st.leftS / 60) + ' min';
       }
     }
     $('rmSave').onclick = () => {
@@ -1102,7 +1160,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 
 </script>
 <script>
-const APP_VER='v0.9.5-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.6-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -1190,6 +1248,9 @@ class DemoT{ /* simula um J3 com falha intermitente no cilindro 2 e massa ruim *
  async connect(onData){this.on=onData;this.t0=Date.now();this.boot=this.t0;this.rebootAt=this.rebootAt??125;this.rebooted=false;this.pend=[];this.stored=[]}
  async write(s){const c=s.trim().toUpperCase().replace(/\s/g,'');setTimeout(()=>this.on(this.reply(c)+'\r\r>'),25+Math.random()*40)}
  reply(c){if(c==='ATZ'||c==='ATWS'||c==='ATD'){this.hdr=null;this.iia=null;this.kInit=false}
+  /* v0.9.6 (testes): stuckPC = depois do ATPC a central só volta a responder com um novo ATSP + 0100 (caso real de 30/12); keyOff = chave desligada; vFix = tensão fixa no ATRV */
+  if(c==='ATPC'&&this.stuckPC)this.closed=true;if(c.startsWith('ATSP'))this.closed=false;
+  if(/^0[1-9A]/.test(c)&&(this.closed||this.keyOff))return c==='0100'?'BUS INIT: ...ERROR':'NO DATA';
   if(this.phys&&/^0[1-9A]/.test(c)&&!(this.sp==='5'&&this.hdr==='8111F1')){this.kInit=false; /* "só responde com endereço físico 0x11": cabeçalho funcional é ignorado pela central */
    if(c!=='0100')return'NO DATA';return this.sp==='0'?'SEARCHING...\rUNABLE TO CONNECT':'BUS INIT: ...ERROR'}
   const t=(Date.now()-this.t0)/1000;let spd=Math.max(0,55+30*Math.sin(t/15)),rpm=Math.round(900+spd*38+Math.random()*80);
@@ -1200,6 +1261,7 @@ class DemoT{ /* simula um J3 com falha intermitente no cilindro 2 e massa ruim *
   if(!this.rebooted&&t>=this.rebootAt){this.rebooted=true;this.boot=Date.now()} /* uma reinicialização simulada da central depois de ~2 min */
   if(bat&&bat.phase==='rest')this.v=12.52+Math.random()*.04;
   else if(bat&&bat.phase==='crank'){const s=(Date.now()-bat.t0)/1000;this.v=s<1.5?12.45+Math.random()*.03:s<3?9.95+Math.random()*.35:s<3.6?12.6:14.05+Math.random()*.15}
+  if(this.vFix!=null)this.v=this.vFix;
   const x=n=>n.toString(16).toUpperCase().padStart(2,'0');
   if(c.startsWith('09')||c.startsWith('06')){const r=demoMode0609(c,this,x);if(r!=null)return r}
   if(spd>65&&Math.random()<.05&&!this.pend.includes('0302'))this.pend.push('0302');
@@ -1281,7 +1343,11 @@ const svcAt=(l,want)=>{for(let i=0;i+want.length<=l.length;i+=2)if(l.substr(i,wa
 const hexOnly=lines=>rxClean(lines).map(l=>l.replace(/^[0-9A-F]{1,2}:/i,'').replace(/\s/g,'')).filter(l=>/^[0-9A-F]+$/i.test(l));
 
 let pidLast=[];
-async function pid(p){ /* p = '0C' -> bytes */
+/* v0.9.6: pedido sem resposta (NO DATA / BUS INIT ERROR / TIMEOUT) com o app conectado → reabre a conversa no degrau memorizado UMA vez e repete o pedido */
+async function pid(p,o){const b=await pid1(p);if(b||(o&&o.noReopen))return b;
+ if(reopenWanted(p,pidLast)&&await sessReopen('sem resposta ao 01'+String(p).toUpperCase(),REOPEN_REQ_GAP))return pid1(p);
+ return null}
+async function pid1(p){
  const lines=await cmd('01'+p);pidLast=lines;const want='41'+p.toUpperCase();
  for(const l of hexOnly(lines)){const i=svcAt(l.toUpperCase(),want);if(i>=0){const d=l.slice(i+4);const b=[];for(let k=0;k+1<d.length;k+=2)b.push(parseInt(d.substr(k,2),16));if(p.toUpperCase()==='0C'&&b.length>=2){rpmSeen=(b[0]*256+b[1])/4;rpmMark(rpmSeen)}return b}}
  return null}
@@ -1332,7 +1398,7 @@ const gotSup=r=>hexOnly(r).some(l=>l.toUpperCase().includes('4100'));
 async function start(kind){
  obdInit=true;try{proto='';isCan=false;supported=new Set();status('Conectando…');
   T=kind&&typeof kind==='object'?kind:kind==='serial'?new SerialT():kind==='ble'?new BleT():new DemoT();demo=kind==='demo';if(demo){T.bad=!!$('demoBad').checked;T.link=!!$('demoLink').checked;T.phys=!!$('demoPhys').checked}sessId='s'+Date.now();
-  safeReset();
+  safeReset();SESS.closed=false;SESS.vBase=null;SESS.lastEnd=0;SESS.fails=0;
   clStart('conectar ('+(demo?'demonstração':kind&&typeof kind==='object'?'transporte':kind)+')');
   await T.connect(onData);
   const r0=await cmd(!connOnce&&!(rpmSeen>0)&&!rpmRecent()?'ATZ':'ATWS',5000);connOnce=true; /* reconexão, motor girando ou rotação vista há menos de 10 min (mesmo em outra aba): reinício leve (ATWS), sem ATZ */
@@ -1473,7 +1539,7 @@ function slowList(n){const core=active.filter(p=>p==='0C'||p==='0D'),rest=active
  return[...core,rest[k],rest[(k+1)%rest.length]].filter((x,i,a)=>a.indexOf(x)===i)}
 /* vigia de erros de barramento: ≥3 em 60 s reduz o ritmo; ≥5 para a gravação e fecha a conversa */
 const BUS_RE=/BUS BUSY|BUS ERROR|FB ERROR|RX ERROR|DATA ERROR|LV RESET|ERR94|BUS INIT[^\n]*ERROR|CAN ERROR/i;
-function busWatch(lines){if(!T||obdInit)return;const hit=lines.find(l=>BUS_RE.test(l));if(!hit)return;
+function busWatch(lines){if(!T||obdInit||SESS.busy)return; /* reabrindo a conversa: BUS INIT ERROR esperado com a chave desligada */const hit=lines.find(l=>BUS_RE.test(l));if(!hit)return;
  const now=Date.now(),k=hit.match(BUS_RE)[0].toUpperCase().replace(/^BUS INIT.*ERROR$/,'BUS INIT ERROR');BUS.total++;BUS.kinds[k]=(BUS.kinds[k]||0)+1;
  BUS.times=BUS.times.filter(x=>now-x<60000);BUS.times.push(now);const n=BUS.times.length;
  if(n>=5){BUS.times=[];busAlert(k)}
@@ -1491,7 +1557,7 @@ $('bBusSim').onclick=()=>busAnswer(true);$('bBusNao').onclick=()=>busAnswer(fals
 function stopLog(){logging=false;$('bLog').textContent='Começar a gravar';try{wake?.release()}catch(e){}capClose()}
 /* sessão: ATSW96 só enquanto ativo; ao parar/sair, ATSW00 + ATPC (o adaptador para de falar na linha K); ao desconectar, ATLP */
 async function sessionOpen(){if(T&&kline()&&SWOK!==false){const r=await cmd('ATSW96',1500);if(r.some(qmark))SWOK=false}}
-async function sessionClose(sleep){if(!T)return;
+async function sessionClose(sleep){if(!T)return;SESS.closed=true;SESS.engOff=false;SESS.closedAt=Date.now();SESS.vBase=null;
  if(kline()&&SWOK!==false){const r=await cmd('ATSW00',1500);if(r.some(qmark))SWOK=false}
  await cmd('ATPC',1500);
  if(sleep&&LINK.on){LPOK=null;renderSafe();return} /* J3-LINK não tem ATLP: dorme sozinho (PWR=SLEEP) */
@@ -1499,6 +1565,53 @@ async function sessionClose(sleep){if(!T)return;
   if(!LPOK){const t='Este adaptador não dorme (~40 mA): tire da tomada ao sair do carro.';safeNote(t,'warn');addEvent(t)}adpSave();renderSafe()}}
 try{document.addEventListener?.('visibilitychange',()=>{if(document.visibilityState==='hidden'&&T&&!logging&&!obdInit)sessionClose(false).catch(()=>{})})}catch(e){}
 try{globalThis.addEventListener?.('pagehide',()=>{if(T&&!obdInit)sessionClose(true).catch(()=>{})})}catch(e){}
+/* ---------- v0.9.6: reabrir a conversa sozinho ----------
+ Caso real (30/12): a gravação automática fechou a conversa (ATSW00 + ATPC) quando o motor desligou; com a chave ligada de novo,
+ todo pedido ficou sem resposta até a dona tocar em Desconectar → Conectar. Agora: pedido sem resposta com o app conectado → refaz o
+ degrau memorizado (ATSP<n> + endereço/cabeçalho + ATSTFF + 0100) uma vez antes de desistir. Nunca ATSP0 (sem protocolo memorizado, não tenta).
+ Conversa fechada e app parado: lê ATRV (só o adaptador, nada vai à linha K) a cada 3 s; tensão subiu ≥0,3 V → reabre na hora;
+ só depois de um fechamento por motor desligado (gravação automática). */
+const REOPEN_REQ_GAP=8000,REOPEN_ENG_GAP=15000,REOPEN_V_RISE=0.3,REOPEN_V_MS=3000;
+let SESS={closed:false,engOff:false,closedAt:0,busy:null,lastEnd:0,vBase:null,vT:0,n:0,fails:0,lastWhy:''};
+const deadResp=lines=>!lines||!lines.length||lines.every(l=>bad(l)||!String(l).trim());
+function reopenSpec(){const sp=protoLoad();if(sp)return sp;
+ const w=LAD.win;if(w&&/^[1-9AB]$/.test(w.p))return{p:w.p,h:w.h||null,iia:w.iia&&w.iia!=='33'?w.iia:null,st:w.st||null};
+ if(/^[1-9AB]$/.test(proto))return{p:proto};return null}
+function reopenWanted(p,lines){p=String(p||'').toUpperCase();
+ if(!T||!proto||obdInit||SESS.busy||logging||BUS.halt||LINK.on||!deadResp(lines))return false;
+ return SESS.closed||['00','01','0C','0D'].includes(p)||supported.has(p)} /* NO DATA de PID que o carro não tem não conta */
+function sessReopen(why,gap){
+ if(SESS.busy)return SESS.busy;
+ if(!T||!proto||obdInit||BUS.halt||LINK.on||logging)return Promise.resolve(false);
+ if(gap!=null&&SESS.lastEnd&&Date.now()-SESS.lastEnd<gap)return Promise.resolve(false);
+ const sp=reopenSpec();if(!sp||!ATSP_CMD[sp.p])return Promise.resolve(false); /* nunca ATSP0 */
+ SESS.lastWhy=String(why||'');
+ SESS.busy=(async()=>{let ok=false;
+  try{clStart('reabrir conversa: '+why,true);CL.rung='reabrir';clAdd('#','reabrindo no degrau memorizado: '+rungDesc({...sp,n:0}));
+   await cmd(ATSP_CMD[sp.p]);LAD.h=null;LAD.iia=null;
+   if(sp.iia&&IIA_CMD[sp.iia]){await cmd(IIA_CMD[sp.iia]);LAD.iia=sp.iia}
+   if(sp.h&&SH_CMD[sp.h]){await cmd(SH_CMD[sp.h]);LAD.h=sp.h}
+   await cmd(ST_CMD.FF);LAD.st='FF';
+   const r=await cmd('0100',/^[34]$/.test(sp.p)?LAD_TO_SLOW:LAD_TO_FAST);ok=gotSup(r);
+   if(ok){proto=sp.p;isCan=/^[6-9AB]$/.test(sp.p);SESS.closed=false;SESS.engOff=false;SESS.vBase=null;SESS.n++;SESS.fails=0;await sessionOpen();
+    addEvent('Conversa com a central reaberta sozinha ('+why+')');if(!logging)status(demo?'Conectado (demonstração)':'Conectado','on')}
+   else{if(!SESS.closed)SESS.closedAt=Date.now();SESS.closed=true;SESS.fails++;if(SESS.fails===1)addEvent('A central não respondeu ao reabrir a conversa ('+why+'). Chave desligada?'+(SESS.engOff?' O app tenta de novo sozinho.':' Peça a leitura de novo com a chave ligada.'));
+    if(T)await cmd('ATPC',1500);LAD.lastEnd=Date.now()}
+   clEnd(ok?'conversa reaberta':'central não respondeu ao reabrir')}
+  catch(e){clEnd('falhou ao reabrir: '+e.message)}
+  finally{SESS.lastEnd=Date.now()}
+  return ok})().finally(()=>{SESS.busy=null;try{homePaint()}catch(e){}});
+ return SESS.busy}
+/* vigia da chave: SÓ depois que a gravação automática fechou a conversa porque o motor/chave desligou (SESS.engOff) e com o app na tela.
+   Lê ATRV (só o adaptador) a cada 3 s; subiu ≥0,3 V → reabre na hora; senão tenta reabrir a cada 15 s (antes, a gravação automática já mandava 010C a cada 10 s nesse estado).
+   Fechada por você (parar gravação, app escondido, desconectar): nada vai sozinho à linha K (modo seguro); só um pedido seu ou do Claude reabre. */
+async function sessWatch(){if(SESS.watching)return;SESS.watching=true;try{await sessWatch1()}finally{SESS.watching=false}}
+async function sessWatch1(){if(!T||!proto||obdInit||SESS.busy||logging||BUS.halt||LINK.on||!SESS.closed||!SESS.engOff||CK.run||bat||(typeof AUTO!=='undefined'&&AUTO.run)||!arVisible())return;
+ const now=Date.now();if(now-SESS.vT<REOPEN_V_MS)return;SESS.vT=now;
+ const v=vRead(await cmd('ATRV',1500));if(v==null)return;
+ if(SESS.vBase==null||v<SESS.vBase)SESS.vBase=v;
+ if(v-SESS.vBase>=REOPEN_V_RISE){const b0=SESS.vBase;SESS.vBase=v;return sessReopen('tensão subiu de '+b0.toFixed(1)+' para '+v.toFixed(1)+' V: chave ligada?',0)} /* nova base: só outra subida dispara de novo */
+ if(!SESS.lastEnd||now-SESS.lastEnd>=REOPEN_ENG_GAP)return sessReopen('chave ligada? (verificação a cada 15 s)',REOPEN_ENG_GAP)} /* mesmo ritmo do 010C que a gravação automática já mandava a cada 10 s depois de desligar */
 /* identificação do adaptador: só perguntas que não mudam nada (nunca PP / programação) */
 async function adpProbe(rv){const q=async c=>(await cmd(c,1500)).join(' ').trim(),unk=s=>!s||qmark(s)||/TIMEOUT|^ERRO/.test(s);
  if(LINK.on)return adpLink(); /* nosso adaptador: sem sondar comandos de clone */
@@ -1696,26 +1809,44 @@ async function linkClear(){const m=$('clrMsg'),before=[...lastDtc.stored,...last
  say('Códigos apagados (o J3-LINK confirmou com a central). Lendo de novo…','ok');await readDtcs();return true}
 
 /* ---------- códigos ---------- */
-let lastDtc={stored:[],pending:[],perm:[],mil:null,time:null},lastFF=null;
+let lastDtc={stored:[],pending:[],perm:[],mil:null,time:null},lastFF=null,dtcNoResp=null;
+/* v0.9.6: só diz "nenhum código" se a central respondeu de verdade (41 01, 43 xx ou 47 xx). Sem resposta: reabre a conversa uma vez
+   (pid faz isso) e, se continuar muda, devolve {noResp:true} SEM mexer no que já foi lido (nada de lista vazia falsa) */
+const answered=(lines,resp)=>hexOnly(lines).some(l=>svcAt(l.toUpperCase(),resp)>=0);
+async function readDtcs1(){
+ const m=await pid('01'),r3=await cmd('03',8000),r7=await cmd('07',8000);
+ const ok=!!m||answered(r3,'43')||answered(r7,'47');
+ if(!ok)return{noResp:true};
+ const rA=await cmd('0A',8000);
+ return{m,stored:parseDtcs(r3,'43'),pending:parseDtcs(r7,'47'),perm:parseDtcs(rA,'4A')}}
 async function readDtcs(){
- const m=await pid('01');let milTxt='Status da luz de injeção: não informado';
- if(m){const on=!!(m[0]&0x80),n=m[0]&0x7f;lastDtc.mil=on;milTxt=`Luz de injeção comandada pela central: ${on?'ACESA':'apagada'} · códigos confirmados: ${n}`}
+ let R=await readDtcs1();
+ if(R.noResp&&T&&proto&&!obdInit&&await sessReopen('códigos sem resposta',REOPEN_REQ_GAP))R=await readDtcs1();
+ if(R.noResp){dtcNoResp=new Date();$('mil').textContent='A central não respondeu ('+fmtDT(dtcNoResp)+'). Ligue a chave e toque em Ler códigos de novo.';
+  $('dtcList').innerHTML='<p class="badline"><b>A central não respondeu.</b> Isso não quer dizer "sem códigos". Confira se a chave está ligada.</p>';
+  try{$('bClr').hidden=true}catch(e){}addEvent('Ler códigos: a central não respondeu');
+  return{noResp:true,ok:false,error:'a central não respondeu',stored:[],pending:[],perm:[],mil:null,time:null}}
+ dtcNoResp=null;let milTxt='Status da luz de injeção: não informado';
+ if(R.m){const on=!!(R.m[0]&0x80),n=R.m[0]&0x7f;lastDtc.mil=on;milTxt=`Luz de injeção comandada pela central: ${on?'ACESA':'apagada'} · códigos confirmados: ${n}`}
  $('mil').textContent=milTxt;
- lastDtc.stored=parseDtcs(await cmd('03',8000),'43');
- lastDtc.pending=parseDtcs(await cmd('07',8000),'47');
- lastDtc.perm=parseDtcs(await cmd('0A',8000),'4A');
+ lastDtc.stored=R.stored;lastDtc.pending=R.pending;lastDtc.perm=R.perm;
  lastDtc.time=new Date();renderDtc();try{patOnRead()}catch(e){}return lastDtc}
 function renderDtc(){
  const rows=[];const add=(arr,tag)=>arr.forEach(c=>rows.push(`<div class="dtc"><code>${c}</code><div>${dtcText(c)}<span class="tag">${tag}</span></div></div>`));
  add(lastDtc.stored,'guardado');add(lastDtc.pending,'pendente');add(lastDtc.perm,'permanente');
- $('dtcList').innerHTML=rows.join('')||'<p>Nenhum código. Se a luz piscou e sumiu, use a gravação de viagem para pegar o momento.</p>';try{cldUpd()}catch(e){}}
-$('bDtc').onclick=async()=>{$('bDtc').disabled=true;await readDtcs();$('bDtc').disabled=false};
-$('bFF').onclick=async()=>{
+ $('dtcList').innerHTML=rows.join('')||'<p>Nenhum código (a central respondeu). Se a luz piscou e sumiu, use a gravação de viagem para pegar o momento.</p>';
+ try{$('bClr').hidden=!(lastDtc.time&&(lastDtc.stored.length||lastDtc.pending.length||lastDtc.perm.length))}catch(e){}
+ try{cldUpd()}catch(e){}}
+$('bDtc').onclick=async()=>{$('bDtc').disabled=true;try{await readDtcs()}finally{$('bDtc').disabled=!T}};
+async function ffRead(){
  const l=hexOnly(await cmd('020200'));let src=null;for(const x of l){const u=x.toUpperCase(),i=u.indexOf('420200');if(i>=0){src=decodeDtc(u.slice(i+6,i+10).padEnd(4,'0'))}}
- if(!src){$('ffBox').innerHTML='<p class="mut">A central não guardou dados do momento da falha.</p>';return}
+ if(!src)return null;
  const vals=[];for(const p of['0C','0D','05','0B','11','0E','06','07','42']){if(!supported.has(p)&&!demo)continue;const r=hexOnly(await cmd('02'+p+'00'));for(const x of r){const u=x.toUpperCase(),i=u.indexOf('42'+p+'00');if(i>=0){const d=u.slice(i+6),b=[];for(let k=0;k+1<d.length;k+=2)b.push(parseInt(d.substr(k,2),16));if(b.length)vals.push([p,PIDS[p].f(b)])}}}
- lastFF={src,vals};$('ffBox').innerHTML=`<div class="card"><b>No momento do ${src}:</b> `+vals.map(([p,v])=>`${PIDS[p].n} ${v.toFixed(PIDS[p].d)} ${PIDS[p].u}`).join(' · ')+'</div>'};
-$('bClr').onclick=()=>{$('clrBox').hidden=false};$('bClrNo').onclick=()=>{$('clrBox').hidden=true};
+ return{src,vals}}
+function ffShow(F){if(!F){$('ffBox').innerHTML='<p class="mut">A central não guardou dados do momento da falha.</p>';return}
+ $('ffBox').innerHTML=`<div class="card"><b>No momento do ${F.src}:</b> `+F.vals.map(([p,v])=>`${PIDS[p].n} ${v.toFixed(PIDS[p].d)} ${PIDS[p].u}`).join(' · ')+'</div>'}
+$('bFF').onclick=async()=>{const F=await ffRead();if(F)lastFF=F;ffShow(F)};
+$('bClr').onclick=()=>{$('clrBox').hidden=false;try{$('clrBox').scrollIntoView?.({block:'center'})}catch(e){}};$('bClrNo').onclick=()=>{$('clrBox').hidden=true};
 /* A12: só apaga com rotação lida agora (010C há no máximo 3 s, abaixo de 50 rpm) e velocidade 0, tanto pelo ELM (04) quanto pelo J3-LINK (CLR!) */
 async function clrSafe(){const m=$('clrMsg'),no=t=>{m.textContent='Nada foi apagado: '+t;m.className='mut badline';addEvent('Apagar códigos recusado pelo app: '+t);return false};
  m.textContent='Conferindo se o motor está desligado e o carro parado…';m.className='mut';
@@ -1727,7 +1858,48 @@ async function clrSafe(){const m=$('clrMsg'),no=t=>{m.textContent='Nada foi apag
  if(spd>0)return no('o carro está andando ('+spd+' km/h). Pare em local seguro, desligue o motor e tente de novo.');
  if(Date.now()-tR>3000)return no('a leitura da rotação demorou mais de 3 segundos e pode estar velha. Tente de novo.');
  m.textContent='';m.className='mut';return true}
-$('bClrYes').onclick=async()=>{$('clrBox').hidden=true;$('clrMsg').textContent='';if(!(await clrSafe()))return false;if(LINK.on)return linkClear();dtcClearMark();addEvent('Códigos apagados pelo usuário (antes: '+[...lastDtc.stored,...lastDtc.pending].join(', ')+')');await cmd('04',8000);await readDtcs()};
+/* ---------- v0.9.6: apagar códigos num passo só (você ou o Claude, com a permissão ligada) ----------
+ Ordem: lê 03/07/0A + dados do momento da falha + prontidão (marco zero, salvo no registro de apagamentos) → confere motor desligado
+ e carro parado (clrSafe) → manda 04 uma vez (no J3-LINK, o CLR! com confirmação) → lê de novo e mostra "Apagado ✓". */
+const CLRLOG_KEY='j3diag_clrlog_v1';
+function clrLogLoad(){const o=lsGet(CLRLOG_KEY,null);return o&&typeof o==='object'&&Array.isArray(o.list)?o.list.filter(x=>x&&typeof x==='object'&&Number.isFinite(+x.t)).slice(-20):[]}
+function clrLogAdd(e){const L=clrLogLoad();L.push(e);lsSet(CLRLOG_KEY,{v:1,list:L.slice(-20)})}
+let CLR={busy:false,last:null};
+const hhmm=t=>{try{return new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',hour12:false})}catch(e){return''}};
+async function dtcClear(by){
+ const claude=by==='claude',m=$('clrMsg'),say=(t,c)=>{m.textContent=t;m.className='mut'+(c?' '+c+'line':'')};
+ const refuse=t=>{if(claude){say('Nada foi apagado (pedido do Claude): '+t,'bad');addEvent('Claude pediu para apagar os códigos: recusado — '+t)}else{say('Nada foi apagado: '+t,'bad');addEvent('Apagar códigos recusado pelo app: '+t)}return{ok:false,error:t}};
+ if(CLR.busy)return refuse('já estou apagando');
+ if(!T||!proto||obdInit)return refuse('adaptador desconectado');
+ if(CK.run)return refuse('check-up rodando');if(bat)return refuse('teste de bateria rodando');
+ if(logging&&AR.spd>0&&Date.now()-AR.spdT<10000)return refuse('gravando com o carro andando ('+AR.spd+' km/h)');
+ CLR.busy=true;try{
+  say(claude?'O Claude pediu para apagar os códigos: lendo o marco zero…':'Lendo os códigos antes de apagar (marco zero)…');
+  const B=await readDtcs();if(B.noResp)return refuse('a central não respondeu');
+  const before={stored:[...B.stored],pending:[...B.pending],permanent:[...B.perm],mil:B.mil==null?null:!!B.mil};
+  let ff=null;try{ff=await ffRead();if(ff){lastFF=ff;ffShow(ff)}}catch(e){}
+  let rd=null;try{const b=await pid('01');const d=b&&decodeReady(b);if(d){rdy=d;rdy.t=Date.now();renderReady();rd={mil:d.mil,confirmados:d.count,itens:d.items.map(x=>({item:x.n,estado:{ok:'completo',inc:'incompleto',ns:'nao_tem'}[x.s]}))}}}catch(e){}
+  if(!(await clrSafe())){const t=m.textContent.replace(/^Nada foi apagado:\s*/,'');if(claude)return refuse(t);return{ok:false,error:t}}
+  if(LINK.on){if(claude)addEvent('Claude pediu para apagar os códigos (via J3-LINK)');if(!(await linkClear()))return{ok:false,error:m.textContent}} /* o J3-LINK registra o apagamento só quando a central confirma */
+  else{dtcClearMark();addEvent((claude?'Claude apagou os códigos (pedido remoto; antes: ':'Códigos apagados pelo usuário (antes: ')+([...before.stored,...before.pending].join(', ')||'nenhum')+')');
+   await cmd('04',8000);await readDtcs()}
+  const A=lastDtc,ansA=!dtcNoResp,t=Date.now();
+  const after=ansA?{stored:[...A.stored],pending:[...A.pending],permanent:[...A.perm],mil:A.mil==null?null:!!A.mil}:null;
+  const cleared=!!(after&&!after.stored.length&&!after.pending.length);
+  const entry={t,por:claude?'claude':'voce',demo:!!demo,antes:before,congelado:ff?{codigo:ff.src,valores:ff.vals.map(([p,v])=>({pid:p,nome:PIDS[p].n,valor:+v.toFixed(PIDS[p].d),unidade:PIDS[p].u}))}:null,prontidao:rd,depois:after,apagou:cleared};
+  clrLogAdd(entry);CLR.last=entry;
+  if(cleared){say((claude?'Claude apagou os códigos às '+hhmm(t)+' (marco zero salvo)':'Apagado ✓ — marco zero salvo')+' · códigos apagados e lidos de novo: nenhum guardado ou pendente.'+(after.permanent.length?' Permanentes ('+after.permanent.join(', ')+') só somem sozinhos depois de rodar.':''),'ok');
+   if(claude)addEvent('Claude apagou os códigos às '+hhmm(t)+' (marco zero salvo)')}
+  else if(after)say('Mandei apagar, mas a central ainda mostra: '+[...after.stored,...after.pending].join(', ')+'. A causa pode continuar (o código voltou na hora). Marco zero salvo.','bad');
+  else say('Mandei apagar, mas a central não respondeu na releitura. Toque em Ler códigos para conferir. Marco zero salvo.','bad');
+  try{clrNotice()}catch(e){}
+  return{ok:true,cleared,before,after,marco_zero:true,em:new Date(t).toISOString()}}
+ finally{CLR.busy=false}}
+/* aviso na tela inicial quando o Claude apagou */
+function clrNotice(){try{const e=$('clrNote');if(!e)return;const L=clrLogLoad(),x=L[L.length-1];
+ const show=!!(x&&x.por==='claude'&&x.apagou&&Date.now()-x.t<12*3600e3);e.hidden=!show;
+ if(show)e.textContent='Claude apagou os códigos às '+hhmm(x.t)+' (marco zero salvo)'+(x.antes&&(x.antes.stored.length||x.antes.pending.length)?' · antes: '+[...x.antes.stored,...x.antes.pending].join(', '):'')}catch(e){}}
+$('bClrYes').onclick=async()=>{$('clrBox').hidden=true;$('clrMsg').textContent='';const r=await dtcClear('voce');return r.ok?true:false};
 $('bRaw').onclick=async()=>{const v=$('raw').value.trim();if(!v)return;const u=v.replace(/\s/g,'').toUpperCase();if(/^0?4$/.test(u)){$('clrBox').hidden=false;goEl('clrBox','center');return}
  /* só leitura, com lista de LIBERADOS (A14): AT/ST/VT só os de consulta; qualquer outro (eco, cabeçalhos, espaços, quebras de linha, protocolo, ATWS/ATZ, ATD, ATSH, monitor, PP) fica bloqueado. OBD: só 01, 02, 03, 05, 06, 07, 09, 0A e 22 */
  if(/^(AT|ST|VT)/.test(u)?!RAW_AT_OK.test(u):!/^(0[1-35-79A]|22)/.test(u)){logc('Bloqueado: este console só lê. Liberados: '+RAW_AT_LIST+' e pedidos OBD 01, 02, 03, 05, 06, 07, 09, 0A e 22. Comandos que reiniciam o adaptador (ATZ, ATWS, ATD), mudam eco, cabeçalhos, espaços ou quebras de linha (ATE, ATH, ATS, ATL), trocam o módulo de destino (ATSH) ou o protocolo (ATSP, ATTP), o monitor do barramento e os parâmetros programáveis ficam bloqueados porque quebram a leitura do app. Para procurar o protocolo, use "Redescobrir protocolo". Apagar códigos: use o botão com confirmação.');return}
@@ -2634,12 +2806,13 @@ async function checkup(){
    return{k:'Adaptador (avaliação)',lvl:lv,txt:'Nota '+S.grade+' ('+S.score+'/100'+(S.prov?', provisória: poucos dados ainda':'')+') — '+S.label+'.',todo:lv==='ok'?'':S.advice[0]}};
   if(S)R.items.push(sealItem(S));else item('Adaptador (avaliação)','na','Adaptador não identificado.');ckStep(1,S?'ok':'skip');
   /* 3. códigos */
-  ckStep(2,'run');await readDtcs();if(!ckAlive())return stop('cancel');
+  ckStep(2,'run');const dR=await readDtcs();if(!ckAlive())return stop('cancel');
+  if(dR&&dR.noResp){item('Códigos de falha','na','A central não respondeu à leitura de códigos (isso não quer dizer que não há códigos). Leia de novo com a chave ligada.');ckStep(2,'bad')}else{
   {const st=lastDtc.stored,pe=lastDtc.pending,pm=lastDtc.perm,all=[...new Set([...st,...pe,...pm])];
    const lv=st.length||pm.length?'ruim':pe.length?'atencao':'ok';
    item('Códigos de falha',lv,all.length?'Guardados: '+(st.join(', ')||'nenhum')+' · pendentes: '+(pe.join(', ')||'nenhum')+' · permanentes: '+(pm.join(', ')||'nenhum')+'.':'Nenhum código guardado, pendente ou permanente.',
     lv==='ok'?'':'Veja a descrição de cada código e a Análise de padrão (seção 2) antes de trocar peças. Não apague os códigos antes de entender a causa.')}
-  ckStep(2,'ok');
+  ckStep(2,'ok')}
   /* 4. prontidão + luz de injeção */
   ckStep(3,'run');const m=await pid('01');if(!ckAlive())return stop('cancel');
   const d=decodeReady(m);if(d){rdy=d;rdy.t=Date.now();renderReady();
@@ -2733,7 +2906,7 @@ $('bPrint').onclick=()=>prPrint();$('bPrUpd').onclick=()=>renderPr();
 try{globalThis.addEventListener?.('afterprint',()=>{try{document.body?.classList?.remove('pr-on')}catch(e){}})}catch(e){}
 
 /* ---------- Seus dados (LGPD) ---------- */
-const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_autorec_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1','j3diag_trips_v1'];
+const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_autorec_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1','j3diag_trips_v1','j3diag_rmt_auto','j3diag_rmt_allowclr','j3diag_clrlog_v1'];
 let RMT=null; /* modo remoto (preenchido no fim do script) */
 const RM_TOKEN_KEY='j3diag_remote_v1';
 function lsKeys(){const s=new Set(J3_KEYS);try{const n=Math.min(+localStorage.length||0,1000);for(let i=0;i<n;i++){const k=localStorage.key(i);if(typeof k==='string'&&k.startsWith('j3diag_'))s.add(k)}}catch(e){}return[...s]}
@@ -2761,6 +2934,7 @@ function view(n,push){if(!VIEWS.includes(n))n='home';curView=n;for(const v of VI
  try{if(push&&globalThis.history?.pushState)history.pushState({v:n},'','#'+n)}catch(x){}
  try{globalThis.scrollTo?.(0,0)}catch(x){}}
 function goEl(id,blk){const e=$(id);if(!e)return;
+ try{const hm=e.closest?.('#homeMore');if(hm&&hm.hidden)moreOpen(true)}catch(x){}
  try{const v=e.closest?.('.view');if(v&&v.hidden)view(String(v.id).slice(2),true);let d=e.closest?.('details');while(d){d.open=true;d=d.parentElement?.closest?.('details')}}catch(x){}
  try{e.scrollIntoView?.({block:blk||'start'})}catch(x){}}
 function homeSt(){const e=$('homeSt');if(!e)return;const r=[];const q=(k,v)=>r.push('<b>'+escH(k)+'</b><span>'+v+'</span>');
@@ -2768,7 +2942,60 @@ function homeSt(){const e=$('homeSt');if(!e)return;const r=[];const q=(k,v)=>r.p
  try{q('Módulo de óleo',oilOn()?'conectado':'não conectado')}catch(x){}
  try{const S=sealEval();q('Avaliação do adaptador',S?'nota '+escH(S.grade)+(S.prov?' (provisória)':'')+' <span class="mut">(não é certificação)</span>':'ainda sem nota')}catch(x){}
  try{const c=ckLast||lsGet(CK_KEY,null);q('Último check-up',c&&c.t?escH(fmtDT(c.t))+(c.status?' · '+escH(LV_N[c.status]||c.status):''):'nenhum ainda')}catch(x){}
- e.innerHTML='<div class="kv">'+r.join('')+'</div>';try{cldUpd()}catch(x){}}
+ try{const st=RMT?RMT.status():null;q('Modo remoto',st?(st.on?'ligado'+(st.lastCmd?' · última ação '+escH(hhmm(st.lastCmd.t)):''):st.configured?(rmaGet().on?'desligado · religa sozinho':'desligado (parado por você)'):'sem token'):'—')}catch(x){}
+ try{q('Conversa com a central',!T?'—':SESS.busy?'reabrindo…':SESS.closed?'fechada (o app reabre sozinho quando a chave ligar)':proto?'aberta':'sem resposta')}catch(x){}
+ q('Versão',escH(APP_VER_TXT));
+ e.innerHTML='<div class="kv">'+r.join('')+'</div>';try{cldUpd()}catch(x){}try{homePaint()}catch(x){}}
+/* ---------- v0.9.6: tela inicial compacta (faixa de status + botão principal que muda com o estado) ---------- */
+function moreOpen(on){const m=$('homeMore');if(!m)return;m.hidden=!on;try{$('bSecMore').setAttribute?.('aria-expanded',on?'true':'false');$('bSecMore').innerHTML='<span aria-hidden="true">'+(on?'&#8963;':'&#8943;')+'</span>'+(on?'Menos':'Mais')}catch(x){}}
+function engState(){const r=lastRpm(Date.now()-8000);const x=r!=null?r:(T&&proto&&rpmSeen!=null&&Date.now()-(AR.lastPoll||0)<15000?rpmSeen:null);return x==null?null:x>=400?'on':'off'}
+function mainState(){
+ if(obdInit)return{k:'busy',t:'Conectando…',s:'Motor desligado, chave ligada. Leva alguns segundos.',cls:'busy'};
+ if(!T)return{k:'conn',t:'Conectar',s:(AR&&AR.why)||'Adaptador azul · motor desligado, chave ligada',cls:''};
+ if(SESS.busy)return{k:'busy',t:'Abrindo conversa com a central…',s:'Chave ligada? Só um instante.',cls:'busy'};
+ if(!proto||SESS.closed)return{k:'key',t:'Ligue a chave',s:'O app reabre a conversa sozinho quando a chave ligar. Toque para tentar agora.',cls:'key'};
+ if(logging)return{k:'mark',t:'Gravando… (toque para marcar)',s:'Algo estranho agora? Toque para marcar o momento. Quem dirige não mexe no celular.',cls:'rec'};
+ if(CK.run)return{k:'ck',t:'Check-up rodando…',s:'Toque para acompanhar.',cls:'busy'};
+ const e=engState();
+ if(e==='on')return{k:'log',t:arOn()?'Motor ligado: gravando em instantes':'Gravar viagem',s:arOn()?'A gravação começa sozinha. Toque para começar já.':'Toque para começar a gravar.',cls:''};
+ return{k:'ck',t:'Fazer check-up',s:'Motor desligado, chave ligada: 2 minutos, só lê.',cls:''}}
+function homePaint(){try{
+ const M=mainState(),b=$('bMain');if(!b)return;
+ $('bMainT').textContent=M.t;$('bMainS').textContent=M.s;b.className='main'+(M.cls?' '+M.cls:'');b.disabled=M.k==='busy';b.dataset.k=M.k;
+ const set=(id,cls,word,lab)=>{const e=$(id);if(!e)return;e.className='sd'+(cls?' '+cls:'');e.setAttribute?.('aria-label',lab)};
+ set('sdA',obdInit?'wa':T?'ok':'',null,'adaptador: '+(obdInit?'conectando':T?'conectado':'desconectado'));
+ const e=engState();
+ set('sdC',!T?'':SESS.busy?'wa':(!proto||SESS.closed)?'bad':'ok',null,'carro: '+(!T?'—':SESS.busy?'reabrindo':(!proto||SESS.closed)?'sem resposta':e==='on'?'motor ligado':'chave ligada'));
+ let rs=null;try{rs=RMT?RMT.status():null}catch(x){}
+ set('sdR',rs&&rs.on?'rm':rs&&rs.configured&&rmaGet().on?'wa':'',null,'remoto: '+(rs&&rs.on?'ligado':'desligado'));
+ set('sdG',logging?'rec':'',null,logging?'gravando':'parado');$('sdGt').textContent=logging?'gravando':'parado';
+ try{$('bSecCld').disabled=$('bCldHome').disabled}catch(x){}
+ try{clrNotice()}catch(x){}
+}catch(x){}}
+async function mainConnect(){const kind=arCfg().last==='ble'?'ble':'serial';$('bMain').disabled=true;
+ try{let P=[];try{P=await arPerm()}catch(x){}const p=P[0];await start(p?(p.k==='serial'?new SerialT(p.x):new BleT(p.x)):kind);if(T&&proto){arCfgSet({last:p?p.k:kind});AR.perm=true;AR.why=''}}finally{homePaint()}}
+$('bMain').onclick=async()=>{const k=mainState().k;
+ if(k==='conn')return mainConnect();
+ if(k==='key'){if(proto)await sessReopen('toque no botão',0);else{const wasDemo=demo;try{await $('bDisc').onclick()}catch(x){}if(wasDemo)await start('demo');else await mainConnect()}homePaint();return}
+ if(k==='mark'){try{await $('bMark').onclick()}catch(x){}return}
+ if(k==='log'){view('log',true);if(!logging)try{await $('bLog').onclick()}catch(x){}return}
+ if(k==='ck'){view('ck',true);if(!CK.run)try{await $('bCk').onclick()}catch(x){}return}};
+$('strip').onclick=()=>{const h=$('homeSt');h.hidden=!h.hidden;$('strip').setAttribute?.('aria-expanded',h.hidden?'false':'true');if(!h.hidden)homeSt()};
+$('bSecMore').onclick=()=>moreOpen($('homeMore').hidden);
+$('bSecCld').onclick=()=>$('bCldHome').onclick();
+/* atualizações: mostra a versão e, com internet, confere se há versão mais nova publicada (404 ou erro: fica quieto) */
+const UPD_URL='https://marciadias2025.github.io/j3-diag/version.json',UPD_PAGE='https://marciadias2025.github.io/j3-diag/';
+const verNum=v=>(String(v||'').match(/(\d+)\.(\d+)\.(\d+)/)||[]).slice(1).map(Number);
+function verNewer(a,b){const x=verNum(a),y=verNum(b);if(x.length<3||y.length<3)return false;for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]}return false}
+async function updCheck(){const e=$('updNote');if(!e)return null;e.textContent='Atualizações: '+APP_VER;
+ try{if(typeof fetch!=='function'||!globalThis.location||globalThis.navigator?.onLine===false)return null;
+  const ac=typeof AbortController==='function'?new AbortController():null,to=setTimeout(()=>{try{ac&&ac.abort()}catch(x){}},8000);
+  let r;try{r=await fetch(UPD_URL+'?t='+Date.now(),{cache:'no-store',signal:ac?ac.signal:undefined})}finally{clearTimeout(to)}
+  if(!r||!r.ok)return null;const j=await r.json();const nv=j&&typeof j.version==='string'?j.version.slice(0,30):'';
+  if(nv&&verNewer(nv,APP_VER)){e.innerHTML='<b>Nova versão '+escH(nv)+' disponível</b> — <a href="'+UPD_PAGE+'" target="_blank" rel="noopener">abrir</a>';return nv}
+  e.textContent='Atualizações: '+APP_VER+' é a mais nova';return false}catch(x){return null}}
+setTimeout(()=>{updCheck()},1500);
+setInterval(()=>{try{homePaint()}catch(x){}},1000);
 try{document.addEventListener?.('click',ev=>{const b=ev.target?.closest?.('[data-go],[data-goel]');if(!b)return;
  const g=b.getAttribute('data-go'),el=b.getAttribute('data-goel');if(g)view(g,true);else if(el)goEl(el)})}catch(e){}
 try{globalThis.addEventListener?.('popstate',ev=>view((ev.state&&ev.state.v)||'home',false))}catch(e){}
@@ -2795,7 +3022,7 @@ const CLD_TITLE='J3 Diag — leitura',CLD_MAX=6000;
 const p2=n=>String(n).padStart(2,'0');
 function cldName(d){d=d||new Date();return'j3diag-pacote-'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+'.txt'}
 function cldHas(){try{return!!(lastDtc.time||ckLast||rows.length||caps.length||Object.keys(DH.codes).length||ecuId||m06||rdy||events.length||(PU&&PU.codes.length))}catch(e){return false}}
-function cldUpd(){try{const h=cldHas(),b=$('bCldHome');b.disabled=!h;$('cldHomeSm').textContent=h?'Monta um pacote com tudo que o app leu e abre o compartilhar do Android: escolha o app Claude.':'Faça uma leitura primeiro (check-up, códigos ou gravação). Depois o Claude lê tudo de uma vez.'}catch(e){}
+function cldUpd(){try{const h=cldHas(),b=$('bCldHome');b.disabled=!h;try{$('bSecCld').disabled=!h}catch(x){}$('cldHomeSm').textContent=h?'Monta um pacote com tudo que o app leu e abre o compartilhar do Android: escolha o app Claude.':'Faça uma leitura primeiro (check-up, códigos ou gravação). Depois o Claude lê tudo de uma vez.'}catch(e){}
  try{$('dtcCld').hidden=!lastDtc.time}catch(e){}try{$('ckCld').hidden=!ckLast}catch(e){}}
 const cldIso=t=>{try{const d=t instanceof Date?t:new Date(t);return isNaN(d)?null:d.toISOString()}catch(e){return null}};
 function cldStat(k,dec){const a=rows.map(r=>r[k]).filter(v=>typeof v==='number'&&Number.isFinite(v));if(!a.length)return null;const r=x=>+x.toFixed(dec);return{min:r(Math.min(...a)),med:r(med(a)),max:r(Math.max(...a)),n:a.length}}
@@ -2821,11 +3048,12 @@ function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacot
  D.modo09=ecuId?{vin:ecuId['02'].ns?null:vinShow(ecuId['02'].v.v),calibracao:ecuId['04'].ns?null:ecuId['04'].v,cvn:ecuId['06'].ns?null:ecuId['06'].v,nome_central:ecuId['0A'].ns?null:ecuId['0A'].v,demonstracao:!!ecuId.demo}:null;
  try{D.oleo={conectado:oilOn(),ultima_leitura:oil.t?{pressao_bar:oil.P,luz:oil.L,bateria_modulo_v:oil.OV,em:cldIso(oil.t)}:null,luz_acendeu:oilStats.lampOn,luz_com_pressao_boa:oilStats.lampOnGood,luz_com_pressao_baixa:oilStats.lampOnLow,pressao_baixa_sem_luz:oilStats.lowNoLamp}}catch(e){D.oleo=null}
  try{const G=clGet();D.diagnostico_conexao=G?{inicio:G.when?cldIso(G.when):null,motivo:G.why,resultado:G.result,tentativa_vencedora:G.win,conexao_anterior:!!G.anterior,versao_app:G.app,linhas:clTextLines(G,250).slice(1)}:null}catch(e){D.diagnostico_conexao={erro:e.message}}
+ try{D.apagamentos=clrLogLoad().slice(-5).map(x=>({em:cldIso(x.t),por:x.por==='claude'?'Claude (modo remoto)':'você no celular',demonstracao:!!x.demo,apagou:!!x.apagou,antes:x.antes,dados_do_momento_da_falha:x.congelado||null,prontidao_antes:x.prontidao||null,depois:x.depois}))}catch(e){D.apagamentos=[]}
  D.aviso=DISC;return D}
 function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '+s.med+' / '+s.max+' '+s.unidade+' ('+s.n+')':'—';
  L.push('J3 DIAG — PACOTE PARA ANÁLISE v1');
  L.push('App: J3 Diag '+D.app+' ('+D.app_data+') · gerado em '+D.gerado_local+(D.demonstracao?' · MODO DEMONSTRAÇÃO (dados simulados)':''));
- L.push('Pedido: analise estes dados do meu carro e diga as causas mais prováveis e o que verificar primeiro. Somente leitura; nada foi apagado ou gravado na central.');
+ L.push('Pedido: analise estes dados do meu carro e diga as causas mais prováveis e o que verificar primeiro. '+(D.apagamentos&&D.apagamentos.some(a=>a.apagou)?'Códigos foram apagados (veja [APAGAMENTOS]); fora isso, nada foi gravado na central.':'Somente leitura; nada foi apagado ou gravado na central.'));
  L.push('');L.push('[VEÍCULO] '+D.veiculo.modelo+' · placa '+nv(D.veiculo.placa)+' · km '+nv(D.veiculo.km)+' · VIN '+nv(D.veiculo.vin)+(D.dados_mascarados?' (mascarados)':''));
  const C=D.conexao||{};L.push('[CONEXÃO] '+(C.conectado?'conectado':'desconectado')+' · protocolo '+nv(C.protocolo)+' · memorizado '+nv(C.protocolo_memorizado)+' · adaptador '+(C.adaptador?C.adaptador.classe+' / '+C.adaptador.nome+(C.adaptador.versao?' v'+C.adaptador.versao:'')+(C.adaptador.nao_responde&&C.adaptador.nao_responde.length?' (não responde: '+C.adaptador.nao_responde.join(', ')+')':''):'—')+' · avaliação '+(C.avaliacao?C.avaliacao.nota+' ('+C.avaliacao.pontos+'/100'+(C.avaliacao.provisoria?', provisória':'')+')':'—')+' · erros de comunicação '+nv(C.erros_comunicacao));
  const K=D.codigos,ds=a=>a.length?a.map(x=>x.codigo+' '+x.descricao).join(' | '):'nenhum';
@@ -2844,6 +3072,7 @@ function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '
  L.push('[MODO 09] '+(D.modo09?'VIN '+nv(D.modo09.vin)+' · calibração '+nv(D.modo09.calibracao&&D.modo09.calibracao.join(', '))+' · nome '+nv(D.modo09.nome_central):'não lido'));
  const O=D.oleo;L.push('[ÓLEO] '+(O?(O.conectado?'módulo conectado':'módulo não conectado')+(O.ultima_leitura?' · última pressão '+nv(O.ultima_leitura.pressao_bar)+' bar':'')+' · luz acendeu '+O.luz_acendeu+'x (pressão boa '+O.luz_com_pressao_boa+', baixa '+O.luz_com_pressao_baixa+') · pressão baixa sem luz '+O.pressao_baixa_sem_luz+'x':'—'));
  const CD=D.diagnostico_conexao;if(CD&&CD.linhas){L.push('[DIAGNÓSTICO DA CONEXÃO] '+(CD.inicio?fmtDT(CD.inicio):'—')+' · '+nv(CD.motivo)+' · resultado: '+nv(CD.resultado)+(CD.tentativa_vencedora?' · venceu a tentativa '+CD.tentativa_vencedora.n+' ('+CD.tentativa_vencedora.id+')':'')+(CD.conexao_anterior?' · conexão anterior':''));CD.linhas.forEach(x=>L.push(' '+x))}else L.push('[DIAGNÓSTICO DA CONEXÃO] nenhuma conexão registrada');
+ if(D.apagamentos&&D.apagamentos.length){L.push('[APAGAMENTOS] (marco zero: códigos antes e depois de apagar)');D.apagamentos.forEach(a=>{const c=o=>o?([...(o.stored||[]),...(o.pending||[])].join(', ')||'nenhum'):'sem resposta';L.push(' '+fmtDT(a.em)+' · por '+a.por+(a.demonstracao?' (demonstração)':'')+' · antes: '+c(a.antes)+' · depois: '+c(a.depois)+(a.apagou?' · apagado':' · NÃO apagou'))})}
  L.push('[AVISO] '+D.aviso);return L.join('\n')}
 function cldBuild(){const D=cldData(),txt=cldText(D),json=JSON.stringify(D,null,1);
  const full=txt+'\n\n=== JSON (mesmos dados) ===\n'+json+'\n';
@@ -3021,8 +3250,9 @@ async function arConnect(){
  finally{AR.busy=false;arPaint()}}
 /* --- motor ligado: começa a gravar --- */
 async function arPoll(){if(AR.poll)return;AR.poll=true;AR.lastPoll=Date.now();try{
- const rpm=await rpmNow();if(rpm==null){AR.pollFail++;AR.n=0;return}AR.pollFail=0;
- try{const b=await pid('0D');if(b&&b.length){AR.spd=b[0];AR.spdT=Date.now()}}catch(e){}
+ const b0=await pid('0C',{noReopen:true}),rpm=b0&&b0.length>=2?(b0[0]*256+b0[1])/4:null; /* sem reabrir aqui: quem cuida da conversa fechada é o sessWatch */
+ if(rpm==null){AR.pollFail++;AR.n=0;if(AR.pollFail>=3&&!SESS.closed){SESS.closed=true;SESS.engOff=true;SESS.closedAt=SESS.lastEnd=Date.now();SESS.vBase=null}return}AR.pollFail=0; /* 3 sem resposta: chave desligada → o vigia (ATRV + reabrir a cada 15 s) assume */
+ try{const b=await pid('0D',{noReopen:true});if(b&&b.length){AR.spd=b[0];AR.spdT=Date.now()}}catch(e){}
  AR.n=rpm>AR_CFG.rpmOn?AR.n+1:0;
  if(AR.n>=AR_CFG.rpmN&&arOn()&&!logging&&!AR.rec&&!AR.fin)await arStart();
  }catch(e){}finally{AR.poll=false}}
@@ -3044,10 +3274,11 @@ async function arFinish(why){if(AR.fin)return;AR.fin=true;const wasLog=logging,t
   for(let i=0;i<200&&looping;i++)await new Promise(r=>setTimeout(r,50)); /* espera o último pedido da gravação terminar */
   const last=rows[rows.length-1],alive=!!(last&&last.COMM===1&&t1-last.t<8000);
   if(T&&!obdInit&&!BUS.halt&&wasLog&&alive){
-   try{await readDtcs();note='códigos (03/07/0A) lidos'}catch(e){note='códigos: '+e.message}
+   try{const d=await readDtcs();note=d&&d.noResp?'códigos: a central não respondeu':'códigos (03/07/0A) lidos'}catch(e){note='códigos: '+e.message}
    try{if(!(ADP.cls==='limitado'&&ADP.fail06)){const m=await readMode06();if(ADP.cls==='limitado'&&m&&!m.any)ADP.fail06=true;note+=', modo 06 lido'}}catch(e){note+=', modo 06: '+e.message}
-   try{await sessionClose(false)}catch(e){}
-  }else note=BUS.halt?'leitura suspensa por erros de comunicação: códigos não lidos no fim':!wasLog?'gravação parada antes do fim automático: códigos não lidos no fim':'a central não respondeu no fim (chave desligada?): códigos e modo 06 não lidos';
+   try{await sessionClose(false);SESS.engOff=true;SESS.lastEnd=Date.now()}catch(e){}
+  }else{note=BUS.halt?'leitura suspensa por erros de comunicação: códigos não lidos no fim':!wasLog?'gravação parada antes do fim automático: códigos não lidos no fim':'a central não respondeu no fim (chave desligada?): códigos e modo 06 não lidos';
+   if(T&&!BUS.halt&&wasLog){SESS.closed=true;SESS.engOff=true;SESS.closedAt=SESS.lastEnd=Date.now();SESS.vBase=null}}
   try{renderHealth();renderVe();renderFix();renderSafe()}catch(e){}
   const R=rows.filter(r=>r.t>=AR.t0&&r.t<=t1+1000),d1=new Date(t1),ts=arStamp(d1);
   const D=cldData(),sp=R.map(r=>r['0D']).filter(v=>typeof v==='number');
@@ -3070,6 +3301,7 @@ async function arFinish(why){if(AR.fin)return;AR.fin=true;const wasLog=logging,t
  finally{AR.rec=false;AR.fin=false;AR.n=0;AR.offSince=0;arPaint()}}
 /* --- relógio da gravação automática (1 s) --- */
 async function arTick(){try{
+ sessWatch().catch(()=>{}); /* v0.9.6: conversa fechada → vigia a chave (ATRV) e reabre sozinho */
  const now=Date.now(),r=rows[rows.length-1];
  if(r&&r['0D']!=null&&r.t>=AR.spdT){AR.spd=r['0D'];AR.spdT=r.t}
  if(BUS.defer&&BUS.ask&&!arQuiet()){BUS.defer=false;$('busBox').hidden=false} /* pergunta adiada: carro parado */
@@ -3079,7 +3311,7 @@ async function arTick(){try{
   if(arOffNow()){if(!AR.offSince)AR.offSince=now;if(now-AR.offSince>=AR_CFG.offMs)await arFinish('motor desligado por '+Math.round((now-AR.offSince)/1000)+' s')}else AR.offSince=0}
  else if(!AR.fin&&!AR.busy){
   if(!T&&!obdInit&&arVisible()&&(!AR.lastTry||now-AR.lastTry>=AR_CFG.retryMs))arConnect();
-  else if(T&&proto&&!obdInit&&!logging&&!CK.run&&!AUTO.run&&!bat&&!BUS.halt&&arVisible()&&!AR.poll){
+  else if(T&&proto&&!obdInit&&!logging&&!CK.run&&!AUTO.run&&!bat&&!BUS.halt&&arVisible()&&!AR.poll&&!SESS.closed&&!SESS.busy){
    const gap=AR.pollFail>=3?AR_CFG.pollSlowMs:AR_CFG.pollMs;if(now-AR.lastPoll>=gap)arPoll()}}
  arPaint()}catch(e){}}
 function arVis(){const vis=arVisible();
@@ -3096,6 +3328,11 @@ AR.timer=setInterval(arTick,AR_CFG.tickMs);
 try{arTripsRender();arPaint()}catch(e){}
 setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já houver adaptador permitido */
 
+const RMA_KEY='j3diag_rmt_auto',RMCLR_KEY='j3diag_rmt_allowclr';
+function rmaGet(){const o=lsGet(RMA_KEY,null);return o&&typeof o==='object'&&!Array.isArray(o)?{on:o.on===true,ok:o.ok===true}:{on:false,ok:false}}
+function rmaSet(x){const o=Object.assign(rmaGet(),x);lsSet(RMA_KEY,{v:1,on:!!o.on,ok:!!o.ok,t:Date.now()})}
+function rmAllowClr(){const o=lsGet(RMCLR_KEY,null);return!!(o&&typeof o==='object'&&o.on===true)}
+try{const c=$('rmAllowClr');if(c){c.checked=rmAllowClr();c.onchange=()=>{lsSet(RMCLR_KEY,{v:1,on:!!c.checked,t:Date.now()});addEvent(c.checked?'Permissão ligada: o Claude pode apagar códigos (com as mesmas conferências de segurança)':'Permissão desligada: o Claude não pode apagar códigos')}}}catch(e){}
 /* ---------- MODO REMOTO (Claude): liga o módulo J3Remote (o script do módulo, antes deste) às funções do app ----------
  * Revisado contra v0.9.3-beta (escada de conexão: start() deixa obdInit=true até terminar; proto só fica preenchido se o carro respondeu).
  * Nenhum gancho manda texto livre ao adaptador: só pid('XX') com XX já validado (2 dígitos hex) e as funções de leitura do app.
@@ -3117,7 +3354,10 @@ setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já h
   kline:()=>kline(),
   pid:p=>pid(p),
   pidDefs:()=>PIDS,
-  readDtcs:()=>readDtcs(),
+  readDtcs:async()=>{const d=await readDtcs();if(!d||d.noResp)throw new Error('a central não respondeu');return d}, /* v0.9.6: sem resposta não vira lista vazia */
+  allowClear:()=>rmAllowClr(),
+  clearDtcs:async()=>{const r=await dtcClear('claude');if(!r.ok)throw new Error(r.error||'não apagou');return{cleared:r.cleared,before:r.before,after:r.after,marco_zero:true,em:r.em}},
+  captures:()=>caps.filter(c=>c.done).slice(-15).map(c=>({t:c.t,em:cldIso(c.t),motivos:c.reasons,leituras:c.rows.length,resumo:capStats(c)})),
   dtcText:c=>dtcText(c),
   readMode06:async()=>{const r=await readMode06();try{renderSuspects()}catch(e){}return r},
   readEcuId:()=>readEcuId(),
@@ -3134,13 +3374,16 @@ setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já h
  const wake=async on=>{try{if(on){if(!wakeR)wakeR=await navigator.wakeLock?.request('screen')}else{await wakeR?.release();wakeR=null}}catch(e){}};
  const hhmmss=t=>{try{return new Date(t).toLocaleTimeString('pt-BR',{hour12:false})}catch(e){return''}};
  function paint(st){try{
-  st=st||RMT.status();
+  st=st||RMT.status();rmWatchConn(st);
   const sm=$('rmTileSm'),on=$('rmTileOn'),off=$('rmTileOff');
   if(sm)sm.innerHTML=st.on?'<b>ligado</b>'+(st.lastOkAt?' — último contato '+escH(hhmmss(st.lastOkAt)):' — aguardando o GitHub')+(st.running?' · executando: '+escH(st.running):'')+(st.lastErr?' · '+escH(st.lastErr):'')
    :st.configured?'desligado — toque em Ligar (deixe o adaptador conectado e a tela ligada)':'desligado — primeiro crie o token (veja "Primeira vez no modo remoto")';
   if(on)on.hidden=st.on||!st.configured;
   if(off)off.hidden=!st.on;
   const f=$('rmFirst');if(f&&!st.configured&&!f.dataset?.seen){f.open=true;if(f.dataset)f.dataset.seen='1'}
+  if(f&&st.configured&&rmaGet().ok&&f.open&&!f.dataset?.closed){f.open=false;if(f.dataset)f.dataset.closed='1'} /* v0.9.6: token salvo e já funcionou uma vez → guia recolhido */
+  try{const t=$('rmTile');if(t)t.setAttribute?.('data-goel',st.configured?'rmSec':'rmFirst')}catch(e){}
+  try{homePaint()}catch(e){}
   document.body?.classList?.toggle('rm-on',!!st.on);
  }catch(e){}}
  let ui=null;
@@ -3151,7 +3394,7 @@ setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já h
    try{
     if(ev.type==='command')addEvent('Modo remoto — '+ev.text);
     else if(ev.type==='rejected')addEvent('Modo remoto — pedido RECUSADO ('+ev.reason+')');
-    else if(ev.type==='started')addEvent('Modo remoto ligado');
+    else if(ev.type==='started'){addEvent('Modo remoto ligado');rmaSet({on:true,ok:true})}
     else if(ev.type==='stopped'){addEvent('Modo remoto desligado: '+(ev.reason||''));wake(false)}
    }catch(e){}}});
  ui=J3Remote.mountUI(document,RMT,{wake});
@@ -3160,12 +3403,26 @@ setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já h
  $('rmSave').onclick=()=>{sv0();paint()};
  $('rmWipe').onclick=()=>{wp0();paint()};
  $('rmStop').onclick=()=>{sp0();paint()};
- const bs=$('rmBannerStop').onclick;$('rmBannerStop').onclick=()=>{bs();paint()};
+ const bs=$('rmBannerStop').onclick;$('rmBannerStop').onclick=()=>{rmaSet({on:false});bs();paint()}; /* parada explícita: não religa sozinho até tocar em Ligar */
+ $('rmStop').onclick=()=>{rmaSet({on:false});sp0();paint()};
+ $('rmWipe').onclick=()=>{rmaSet({on:false});wp0();paint()};
  $('rmTileOn').onclick=async()=>{$('rmTileOn').disabled=true;try{await $('rmStart').onclick();const m=$('rmMsg').textContent;if(m&&/err/.test($('rmMsg').className))$('rmTileSm').textContent='não ligou: '+m}finally{$('rmTileOn').disabled=false}};
  $('rmTileOff').onclick=()=>$('rmBannerStop').onclick();
  try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&RMT.status().on)wake(true)})}catch(e){}
+ /* v0.9.6: religar sozinho (ao abrir o app e depois de reconectar o adaptador), se há token e a dona não parou pelo botão vermelho.
+    Pedidos criados antes de religar continuam ignorados (sessionStart novo a cada start). */
+ let rmRes={busy:false,last:0,conn:null};
+ async function rmResume(why){const st=RMT.status();if(rmRes.busy||st.on||!st.configured||!rmaGet().on)return false;
+  if(rmRes.last&&Date.now()-rmRes.last<60000)return false;rmRes.busy=true;rmRes.last=Date.now();
+  try{const r=await RMT.start(+$('rmMin').value||undefined);
+   if(r.ok){addEvent('Modo remoto religado sozinho ('+why+')');wake(true);try{$('rmMsg').textContent=r.msg+' (religado sozinho: '+why+')';$('rmMsg').className='ok'}catch(e){}}
+   else{addEvent('Modo remoto: não consegui religar sozinho ('+why+'): '+r.msg);try{$('rmMsg').textContent='Não religou sozinho: '+r.msg;$('rmMsg').className='err'}catch(e){}}
+   return!!r.ok}catch(e){return false}finally{rmRes.busy=false;paint()}}
+ function rmWatchConn(st){const c=!!hooks.connected();if(rmRes.conn===false&&c&&!st.on){rmRes.last=0;setTimeout(()=>rmResume('adaptador reconectado'),0)}rmRes.conn=c}
+ globalThis.__rmResume=rmResume;
  setInterval(()=>paint(),1000);
  paint();
+ setTimeout(()=>rmResume('app aberto'),0);
  globalThis.J3R=RMT; /* para depuração no console */
 })();
 
