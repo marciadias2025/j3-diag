@@ -403,6 +403,13 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <textarea id="privOut" hidden readonly aria-label="Seus dados em JSON" style="width:100%;min-height:200px;font:13px/1.4 monospace;background:#0b0f10;color:var(--ink);border:1px solid var(--ln);border-radius:10px;padding:8px"></textarea>
 </section>
 </details>
+<details class="adv" id="adv_conn"><summary>Diagnóstico da conexão</summary>
+<section class="card" id="connSec">
+<h2 style="font-size:20px">Diagnóstico da conexão</h2>
+<p class="mut">Cada comando que o app mandou ao adaptador durante a última conexão e a resposta crua, com o tempo (segundos desde o início) e a tentativa da escada de conexão (memorizado → KWP rápido → endereço físico 0x11 → KWP lento → ISO 9141 → busca automática). Vai junto no "Pacote para análise": se o carro não responder, mande o pacote para o Claude.</p>
+<pre id="connLog" style="max-height:320px;overflow:auto;white-space:pre-wrap;font:12px/1.35 monospace">Nenhuma conexão registrada ainda.</pre>
+</section>
+</details>
 <details class="adv" id="adv_con"><summary>Console do adaptador (técnico)</summary>
 <section class="card" id="conSec">
 <h2 style="font-size:20px">Console do adaptador</h2>
@@ -416,7 +423,8 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <p class="mut">Estas opções só valem no "Modo demonstração" (sem adaptador). Marque antes de tocar em "Modo demonstração".</p>
 <div class="chk"><label class="mut"><input type="checkbox" id="demoBad"> Simular adaptador ruim (só na demonstração)</label>
 <label class="mut"><input type="checkbox" id="demoLink"> Simular J3-LINK (só na demonstração)</label>
-<label class="mut"><input type="checkbox" id="demoOff"> Simular carro parado com motor desligado (para testar o apagar códigos)</label></div>
+<label class="mut"><input type="checkbox" id="demoOff"> Simular carro parado com motor desligado (para testar o apagar códigos)</label>
+<label class="mut"><input type="checkbox" id="demoPhys"> Simular carro que só responde com endereço físico 0x11 (tentativa 3 da conexão)</label></div>
 </section>
 </details>
 <details class="adv" id="adv_interp"><summary>Como interpretar no J3</summary>
@@ -461,7 +469,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <div id="printArea" hidden></div>
 
 <script>
-const APP_VER='v0.9.1-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.2-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -546,7 +554,10 @@ class DemoT{ /* simula um J3 com falha intermitente no cilindro 2 e massa ruim *
   const t=setTimeout(()=>{L.busy=false;this.natOn?.('BUS=OK\n')},ms);try{t.unref?.()}catch(e){}}
  async connect(onData){this.on=onData;this.t0=Date.now();this.boot=this.t0;this.rebootAt=this.rebootAt??125;this.rebooted=false;this.pend=[];this.stored=[]}
  async write(s){const c=s.trim().toUpperCase().replace(/\s/g,'');setTimeout(()=>this.on(this.reply(c)+'\r\r>'),25+Math.random()*40)}
- reply(c){const t=(Date.now()-this.t0)/1000;let spd=Math.max(0,55+30*Math.sin(t/15)),rpm=Math.round(900+spd*38+Math.random()*80);
+ reply(c){if(c==='ATZ'||c==='ATWS'||c==='ATD'){this.hdr=null;this.iia=null;this.kInit=false}
+  if(this.phys&&/^0[1-9A]/.test(c)&&!(this.sp==='5'&&this.hdr==='8111F1')){this.kInit=false; /* "só responde com endereço físico 0x11": cabeçalho funcional é ignorado pela central */
+   if(c!=='0100')return'NO DATA';return this.sp==='0'?'SEARCHING...\rUNABLE TO CONNECT':'BUS INIT: ...ERROR'}
+  const t=(Date.now()-this.t0)/1000;let spd=Math.max(0,55+30*Math.sin(t/15)),rpm=Math.round(900+spd*38+Math.random()*80);
   const dip=Math.sin(t/7)>0.93;this.v=dip?11.4+Math.random()*.4:13.9+Math.random()*.25;
   if(this.off||(()=>{try{return!!$('demoOff').checked}catch(e){return false}})()){spd=0;rpm=0;this.v=12.4+Math.random()*.05} /* "Simular carro parado com motor desligado" */
   if(this.ck==='off'&&bat&&bat.phase==='crank'&&Date.now()-bat.t0>=3000)this.ck='idle'; /* check-up na demonstração: carro parado, motor desligado até a partida e depois em marcha lenta */
@@ -563,14 +574,14 @@ class DemoT{ /* simula um J3 com falha intermitente no cilindro 2 e massa ruim *
   const bad=!!this.bad,ver=bad?'ELM327 v2.1':'ELM327 v1.5'; /* clone típico: v1.5 (não existe no chip original); "ruim": v2.1 sem metade dos comandos */
   if(c==='STI'||c==='STDI'||c==='VTI')return'?';
   if(c.startsWith('AT')){if(c==='ATZ'||c==='ATWS'||c==='ATI')return ver;if(c==='ATRV')return this.v.toFixed(1)+'V';
-   if(c.startsWith('ATSP')){this.sp=c.slice(4);return'OK'}if(c==='ATDPN')return(this.sp&&this.sp!=='0'?'':'A')+'5';if(c==='ATDP')return(this.sp&&this.sp!=='0'?'':'AUTO, ')+'ISO 14230-4 (KWP FAST)';
+   if(c.startsWith('ATSP')){this.sp=c.slice(4);this.kInit=false;return'OK'}if(c.startsWith('ATSH')){this.hdr=c.slice(4);return'OK'}if(c.startsWith('ATIIA')){this.iia=c.slice(5);return'OK'}if(c==='ATDPN')return(this.sp&&this.sp!=='0'?'':'A')+'5';if(c==='ATDP')return(this.sp&&this.sp!=='0'?'':'AUTO, ')+'ISO 14230-4 (KWP FAST)';
    if(c==='AT@1')return'OBDII to RS232 Interpreter';if(c==='ATLP')return'?';
    if(c==='ATIGN')return bad?'?':'ON';if(c==='ATCS')return bad?'?':'T:00 R:00';if(c==='ATKW')return bad?'?':'1:EF 2:8F';if(c.startsWith('ATSW'))return bad?'?':'OK';return'OK'}
   if(/^0[1-9A]/.test(c)){ /* adaptador ruim: rajadas de erro de barramento (rajada forçada pelo teste ou ~8 s a cada 40 s) */
    if(this.burst>0){this.burst--;return'BUS ERROR'}
    if(bad&&t>8&&(t%40)<8&&Math.random()<.35)return'BUS ERROR'}
   switch(c){
-   case'0100':return'4100BE3FB813';case'0120':return'412080000001';case'0140':return'414040000000';
+   case'0100':if(this.phys&&!this.kInit){this.kInit=true;return'BUS INIT: ...OK\r41 00 BE 3F B8 13'}return'4100BE3FB813';case'0120':return'412080000001';case'0140':return'414040000000';
    case'0101':return'4101'+h((this.stored.length?0x80:0)+this.stored.length)+'076501';
    case'010F':return'410F'+h(30+40);
    case'0110':{const map=35+spd/3,m=map*1000*0.001332*rpm/120/(287.05*303.15)*1000*0.85,y=Math.round(m*100);return'4110'+h(y>>8)+h(y&255)}
@@ -624,22 +635,26 @@ function cmd(c,ms=4000){
   const tx=Date.now();if(obd){PACE.lastTx=tx;ADS.req++}
   buf='';let done=false;const to=setTimeout(()=>{if(!done){done=true;waiter=null;stale=true;if(obd){PACE.lastRx=Date.now();ADS.to++}res('TIMEOUT')}},ms);
   waiter=out=>{if(done)return;done=true;clearTimeout(to);if(obd){PACE.lastRx=Date.now();adsLat(PACE.lastRx-tx)}res(out)};
-  logc('> '+c);try{await T.write(c+'\r')}catch(e){done=true;clearTimeout(to);res('ERRO '+e.message)}
- })).then(r=>{const t=r.replace(/\r/g,'\n').split('\n').map(x=>x.trim()).filter(x=>x&&x!==c&&x.replace(/\s/g,'')!==c.replace(/\s/g,''));logc(t.join(' | ')||'(vazio)');try{if(!/^(AT|ST|VT)/i.test(c)&&t.some(l=>BUS_RE.test(l)))ADS.err++}catch(e){}try{busWatch(t)}catch(e){}return t});
+  logc('> '+c);clAdd('>',c);try{await T.write(c+'\r')}catch(e){done=true;clearTimeout(to);res('ERRO '+e.message)}
+ })).then(r=>{clAdd('<',r);r=String(r).replace(/\x00/g,'');const t=r.replace(/\r/g,'\n').split('\n').map(x=>x.trim()).filter(x=>x&&x!==c&&x.replace(/\s/g,'')!==c.replace(/\s/g,''));logc(t.join(' | ')||'(vazio)');try{if(!/^(AT|ST|VT)/i.test(c)&&t.some(l=>BUS_RE.test(l)))ADS.err++}catch(e){}try{busWatch(t)}catch(e){}return t});
  chain=p.catch(()=>{});return p}
 const bad=l=>/NO DATA|ERROR|UNABLE|STOPPED|\?|TIMEOUT|ERRO|SEARCHING|BUS INIT|CAN ERROR/i.test(l);
-const hexOnly=lines=>lines.filter(l=>!/SEARCHING|BUS INIT/i.test(l)).map(l=>l.replace(/^[0-9A-F]{1,2}:/i,'').replace(/\s/g,'')).filter(l=>/^[0-9A-F]+$/i.test(l));
+/* respostas: tira "SEARCHING...", "BUS INIT: ...OK" (mesmo grudado nos dados), NUL e espaços; aceita cabeçalhos ligados/desligados e várias centrais */
+const RX_PRE=/^\s*(SEARCHING\.*|BUS\s*INIT:?\s*\.*\s*(OK)?)\s*/i;
+const rxClean=lines=>lines.map(l=>{let x=String(l).replace(/\x00/g,'');for(let k=0;k<3&&RX_PRE.test(x);k++)x=x.replace(RX_PRE,'');return x.trim()}).filter(l=>l&&!/SEARCHING|BUS\s*INIT/i.test(l));
+const svcAt=(l,want)=>{for(let i=0;i+want.length<=l.length;i+=2)if(l.substr(i,want.length)===want)return i;return l.indexOf(want)}; /* procura alinhada em bytes; senão, qualquer posição */
+const hexOnly=lines=>rxClean(lines).map(l=>l.replace(/^[0-9A-F]{1,2}:/i,'').replace(/\s/g,'')).filter(l=>/^[0-9A-F]+$/i.test(l));
 
 let pidLast=[];
 async function pid(p){ /* p = '0C' -> bytes */
  const lines=await cmd('01'+p);pidLast=lines;const want='41'+p.toUpperCase();
- for(const l of hexOnly(lines)){const i=l.toUpperCase().indexOf(want);if(i>=0){const d=l.slice(i+4);const b=[];for(let k=0;k+1<d.length;k+=2)b.push(parseInt(d.substr(k,2),16));if(p.toUpperCase()==='0C'&&b.length>=2){rpmSeen=(b[0]*256+b[1])/4;rpmMark(rpmSeen)}return b}}
+ for(const l of hexOnly(lines)){const i=svcAt(l.toUpperCase(),want);if(i>=0){const d=l.slice(i+4);const b=[];for(let k=0;k+1<d.length;k+=2)b.push(parseInt(d.substr(k,2),16));if(p.toUpperCase()==='0C'&&b.length>=2){rpmSeen=(b[0]*256+b[1])/4;rpmMark(rpmSeen)}return b}}
  return null}
 
 function decodeDtc(hex4){const n=parseInt(hex4,16);if(!n)return null;const L='PCBU'[n>>14],d2=(n>>12)&3;return L+d2+hex4.slice(1).toUpperCase()}
 function parseDtcs(lines,resp){ /* resp = '43','47','4A' */
  const hl=hexOnly(lines).map(l=>l.toUpperCase());const out=[];
- const ls=lines.filter(l=>!/SEARCHING|BUS INIT/i.test(l)).map(l=>l.replace(/\s/g,'').toUpperCase());
+ const ls=rxClean(lines).map(l=>l.replace(/\s/g,'').toUpperCase());
  if(isCan||ls.some(l=>/^[0-9A-F]:/.test(l))){ /* CAN: 43 + quantidade + 2 bytes por código; multi-quadro vem como 00A / 0:... / 1:... */
   let msg=null;const flush=()=>{if(!msg)return;const cnt=parseInt(msg.slice(2,4),16)||0,d=msg.slice(4);for(let k=0;k<cnt&&k*4+4<=d.length;k++){const c=decodeDtc(d.substr(k*4,4));if(c)out.push(c)}msg=null};
   for(const l of ls){const m=l.match(/^([0-9A-F]):([0-9A-F]*)$/);
@@ -681,38 +696,109 @@ const dpParse=t=>{const u=String(t||'').toUpperCase().trim(),c=u.replace(/\s/g,'
 const gotSup=r=>hexOnly(r).some(l=>l.toUpperCase().includes('4100'));
 async function start(kind){
  obdInit=true;try{proto='';isCan=false;supported=new Set();status('Conectando…');
-  T=kind&&typeof kind==='object'?kind:kind==='serial'?new SerialT():kind==='ble'?new BleT():new DemoT();demo=kind==='demo';if(demo){T.bad=!!$('demoBad').checked;T.link=!!$('demoLink').checked}sessId='s'+Date.now();
+  T=kind&&typeof kind==='object'?kind:kind==='serial'?new SerialT():kind==='ble'?new BleT():new DemoT();demo=kind==='demo';if(demo){T.bad=!!$('demoBad').checked;T.link=!!$('demoLink').checked;T.phys=!!$('demoPhys').checked}sessId='s'+Date.now();
   safeReset();
+  clStart('conectar ('+(demo?'demonstração':kind&&typeof kind==='object'?'transporte':kind)+')');
   await T.connect(onData);
   const r0=await cmd(!connOnce&&!(rpmSeen>0)&&!rpmRecent()?'ATZ':'ATWS',5000);connOnce=true; /* reconexão, motor girando ou rotação vista há menos de 10 min (mesmo em outra aba): reinício leve (ATWS), sem ATZ */
   linkDetect(r0.join(' '),T.dev?.name);
-  for(const c of['ATE0','ATL0','ATS0','ATH0','ATAT1','ATST64'])await cmd(c); /* ATAT1 adaptativo (nunca ATAT2 na linha K); ATST64 = até 400 ms */
-  if(await protoConnect()){if(!demo&&/^[1-9AB]$/.test(proto))protoMem=proto;await afterProto()}
+  await initCmds(); /* ATAT1 adaptativo (nunca ATAT2 na linha K); ATST64 = até 400 ms */
+  if(await protoConnect()){if(!demo&&/^[1-9AB]$/.test(proto))protoMem=proto;await afterProto();clEnd('ok')}else clEnd('carro não respondeu');
   if(LINK.on&&!LINK.nat)await linkAttachFromT();
- }catch(e){status('Falhou','err');$('proto').textContent=e.message;try{await T?.close()}catch(_){}T=null;enable(false);batTimer(false)}finally{obdInit=false}
+ }catch(e){clAdd('!','erro: '+e.message);clEnd('falhou: '+e.message);status('Falhou','err');$('proto').textContent=e.message;try{await T?.close()}catch(_){}T=null;enable(false);batTimer(false)}finally{obdInit=false}
 }
+const INIT_CMDS=['ATE0','ATL0','ATS0','ATH0','ATAT1','ATST64'];
+async function initCmds(){for(const c of INIT_CMDS)await cmd(c);LAD.h=null;LAD.iia=null;LAD.st='64';LAD.dirty=false;LAD.win=null}
+
+/* ---------- escada de conexão (v0.9.2) ----------
+ Caso real: JAC J3 1.4 VVT, KWP2000 na linha K (ISO 14230), central no endereço físico 0x11, testador 0xF1.
+ Ordem: 1 memorizado → 2 KWP rápido (ATST FF) → 3 KWP rápido + ATSH 81 11 F1 → 4 KWP rápido + ATSH C1 11 F1
+ → 5 KWP lento (5 baud) + ATIIA 11 + ATSH 81 11 F1 → 6 ISO 9141 (ATIIA 33) → 7 busca automática (ATSP0, regras de sempre).
+ Entre degraus: ATPC e ≥3 s de linha parada (P3máx) antes do próximo init. 1º 0100 de cada degrau com tempo longo (o init leva segundos).
+ Comandos internos fixos (tabelas abaixo); o console do usuário continua com a lista de liberados. */
+const LAD_GAP=3000,LAD_TO_FAST=12000,LAD_TO_SLOW=15000;
+const SH_CMD={'8111F1':'ATSH8111F1','C111F1':'ATSHC111F1','C133F1':'ATSHC133F1','686AF1':'ATSH686AF1'},IIA_CMD={'11':'ATIIA11','33':'ATIIA33'},ST_CMD={'FF':'ATSTFF','64':'ATST64'};
+const HDEF={'3':'686AF1','4':'C133F1','5':'C133F1'}; /* cabeçalho funcional padrão do ELM327 por protocolo */
+const RUNGS=[
+ {n:2,id:'2-kwp-rapido',p:'5',st:'FF',d:'KWP init rápido, tempo de espera máximo'},
+ {n:3,id:'3-kwp-fisico-11',p:'5',st:'FF',h:'8111F1',d:'KWP init rápido, endereço físico 0x11 (81 11 F1)'},
+ {n:4,id:'4-kwp-c1-11',p:'5',st:'FF',h:'C111F1',d:'KWP init rápido, endereço 0x11 (C1 11 F1)'},
+ {n:5,id:'5-kwp-lento-11',p:'4',st:'FF',iia:'11',h:'8111F1',d:'KWP init lento (5 baud) na central 0x11'},
+ {n:6,id:'6-iso9141',p:'3',st:'FF',iia:'33',d:'ISO 9141 (init 5 baud, endereço 33 padrão)'}];
+let LAD={h:null,iia:null,st:'64',dirty:false,lastEnd:0,win:null};
+/* "Diagnóstico da conexão": cada comando e a resposta crua durante a conexão (ms desde o início, degrau); vai no Pacote para análise */
+const CONNLOG_KEY='j3diag_connlog_v1';
+let CL={on:false,t0:0,when:null,why:'',rung:'',lines:[],result:''};
+function clStart(why,append){const now=Date.now();
+ if(append&&CL.when&&now-CL.when<15*60000){CL.on=true;CL.rung='';CL.lines.push({ms:now-CL.t0,r:'',d:'#',s:'--- '+why+' ---'});return}
+ CL={on:true,t0:now,when:now,why:String(why||''),rung:'init',lines:[],result:''}}
+function clAdd(d,x){if(!CL.on)return;CL.lines.push({ms:Date.now()-CL.t0,r:CL.rung,d,s:String(x).replace(/\x00/g,'').replace(/\r\n?|\n/g,'⏎').slice(0,300)});if(CL.lines.length>700)CL.lines.splice(0,CL.lines.length-700);try{if($('adv_conn').open)clRender()}catch(e){}}
+function clEnd(res){if(!CL.on)return;CL.on=false;CL.result=String(res||'');
+ try{lsSet(CONNLOG_KEY,{v:1,app:APP_VER,when:CL.when,why:CL.why,result:CL.result,win:LAD.win?{n:LAD.win.n,id:LAD.win.id,p:LAD.win.p,h:LAD.win.h||null,iia:LAD.win.iia||null}:null,lines:CL.lines.slice(-400)})}catch(e){}
+ try{clRender()}catch(e){}}
+function clGet(){if(CL.when)return{when:CL.when,why:CL.why,result:CL.result||(CL.on?'em andamento':''),win:LAD.win?{n:LAD.win.n,id:LAD.win.id,p:LAD.win.p,h:LAD.win.h||null,iia:LAD.win.iia||null}:null,lines:CL.lines,app:APP_VER,anterior:false};
+ const o=lsGet(CONNLOG_KEY,null);if(!o||typeof o!=='object'||!Array.isArray(o.lines))return null;
+ return{when:+o.when||null,why:String(o.why||''),result:String(o.result||''),win:o.win&&typeof o.win==='object'?o.win:null,app:String(o.app||''),anterior:true,
+  lines:o.lines.filter(l=>l&&typeof l==='object').slice(-400).map(l=>({ms:+l.ms||0,r:String(l.r||''),d:String(l.d||'').slice(0,1),s:String(l.s||'').slice(0,300)}))}}
+const clLine=l=>'+'+(l.ms/1000).toFixed(2).padStart(7)+'s '+(l.r?'['+l.r+'] ':'')+(l.d==='>'?'> ':l.d==='<'?'< ':l.d==='!'?'! ':'# ')+l.s;
+function clTextLines(G,max){if(!G)return[];const H='início '+(G.when?fmtDT(G.when):'—')+' · '+(G.why||'—')+' · resultado: '+(G.result||'—')+(G.win?' · venceu o degrau '+G.win.n+' ('+G.win.id+')':'')+(G.anterior?' · (conexão anterior, '+(G.app||'?')+')':'');
+ const ls=G.lines.slice(-(max||400));return[H,...(G.lines.length>ls.length?['(… '+(G.lines.length-ls.length)+' linhas anteriores omitidas)']:[]),...ls.map(clLine)]}
+function clRender(){const e=$('connLog');if(!e)return;const G=clGet();e.textContent=G?clTextLines(G).join('\n'):'Nenhuma conexão registrada ainda. Conecte o adaptador: cada comando e a resposta do carro aparecem aqui.'}
+const ladSleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ladStop=()=>!T||(typeof AUTO!=='undefined'&&AUTO&&AUTO.run&&AUTO.cancel);
+const rungDesc=r=>r?(r.n===1?'memorizado: ':'')+(PNAMES[r.p]||r.p)+(r.h?' · cabeçalho '+r.h.replace(/(..)(?=.)/g,'$1 '):'')+(r.iia&&r.iia!=='33'?' · init em 0x'+r.iia:'')+(r.st?' · ATST '+r.st:''):'';
+/* um degrau: prepara o adaptador, espera a linha ficar livre e manda o 0100 com tempo longo */
+async function rungTry(r){
+ CL.rung=r.id;proto=r.p;isCan=/^[6-9AB]$/.test(r.p);
+ status('Conectando: tentativa '+r.n+' de 7 ('+(r.d||rungDesc(r))+')…');clAdd('#','degrau '+r.n+': '+(r.d||rungDesc(r)));
+ await cmd(ATSP_CMD[r.p]);
+ if(r.st&&r.st!==LAD.st&&ST_CMD[r.st]){await cmd(ST_CMD[r.st]);LAD.st=r.st;LAD.dirty=true}
+ const iia=r.iia||(LAD.iia&&LAD.iia!=='33'?'33':null);
+ if(iia&&iia!==LAD.iia){const x=await cmd(IIA_CMD[iia]);LAD.dirty=true;if(x.some(qmark)&&iia!=='33'){clAdd('#','degrau '+r.n+' pulado: o adaptador não aceita ATIIA');return false}LAD.iia=iia}
+ const h=r.h||(LAD.h&&LAD.h!==HDEF[r.p]?HDEF[r.p]:null);
+ if(h&&h!==LAD.h){const x=await cmd(SH_CMD[h]);LAD.dirty=true;if(x.some(qmark)){if(r.h){clAdd('#','degrau '+r.n+' pulado: o adaptador não aceita ATSH');return false}}else LAD.h=h}
+ const w=LAD.lastEnd+LAD_GAP-Date.now();if(LAD.lastEnd&&w>0){clAdd('#','linha K parada '+Math.round(w)+' ms antes do init');await ladSleep(w)}
+ if(ladStop())return false;
+ const res=await cmd('0100',/^[34]$/.test(r.p)?LAD_TO_SLOW:LAD_TO_FAST);
+ if(gotSup(res)){clAdd('#','degrau '+r.n+' respondeu (41 00)');return true}
+ await cmd('ATPC',1500);LAD.lastEnd=Date.now();return false}
+/* escada: devolve o degrau vencedor ou null; memorizado (se houver) primeiro */
+async function protoLadder(sp){
+ const list=[];if(sp)list.push({n:1,id:'1-memorizado',p:sp.p,st:sp.st||null,h:sp.h||null,iia:sp.iia||null,d:'protocolo memorizado: '+rungDesc({...sp,n:0})});
+ list.push(...RUNGS);LAD.lastEnd=LAD.lastEnd||0;
+ for(const r of list){if(ladStop())break;
+  if(await rungTry(r)){LAD.win=r;
+   if(r.n!==1)protoSave(r.p,{h:r.h||null,iia:r.iia&&r.iia!=='33'?r.iia:null,st:r.st||null,rung:r.n});
+   if(r.h||(r.iia&&r.iia!=='33'))safeNote('O carro respondeu na tentativa '+r.n+': '+r.d+'. Memorizado: nas próximas conexões o app vai direto nele.');
+   return r}}
+ proto='';isCan=false;return null}
+/* antes da busca automática: se a escada mexeu em cabeçalho/endereço/tempo, volta o adaptador ao padrão (ATD) e refaz o início */
+async function ladReset(){if(!LAD.dirty)return;const w=LAD.lastEnd+LAD_GAP-Date.now();await cmd('ATD');await initCmds();if(LAD.lastEnd&&w>0)await ladSleep(w)}
 /* protocolo memorizado: ATSP direto (memorizado → 5 → 4 → 3); busca automática (ATSP0) só na primeira vez ou com permissão */
 async function protoConnect(){
  if(protoUnk()){ /* já conectou com protocolo que o adaptador não soube dizer: não procura sozinho de novo (pergunta), exceto no J3-LINK, onde ATSP0 não mexe na linha */
   if(LINK.on)return protoDiscover();
   $('protoAsk').hidden=false;status('Adaptador ok, falta escolher o protocolo','err');
   $('proto').textContent='Da última vez o carro respondeu, mas o adaptador não disse qual protocolo usou. Para não mandar sinais de teste a cada conexão, o app pergunta antes de procurar: veja o aviso abaixo.';enable(true);renderSafe();return false}
- const sp=protoLoad()||(protoMem?{p:protoMem}:null)||(protoRaw()?{p:'5'}:null); /* storage corrompido/bloqueado: já houve descoberta, não procura sozinho */
- if(!sp)return protoDiscover();
- for(const p of[sp.p,...['5','4','3'].filter(x=>x!==sp.p)]){
-  status('Conectando no protocolo '+p+'…');proto=p;isCan=/^[6-9AB]$/.test(p);
-  await cmd(ATSP_CMD[p]);if(gotSup(await cmd('0100',8000))){if(p!==sp.p)protoSave(p);return true}}
- proto='';isCan=false;if(LINK.on)return protoDiscover(); /* J3-LINK: ATSP0 só usa o protocolo guardado nele; não caça na linha */
+ const sp=protoLoad()||(protoMem&&protoMem!==PROTO_UNK?{p:protoMem}:null)||(protoRaw()?{p:'5'}:null); /* storage corrompido/bloqueado: já houve descoberta, não procura sozinho */
+ if(!sp&&LINK.on)return protoDiscover(); /* J3-LINK sem memória: ATSP0 nele é seguro (usa o protocolo guardado e espera a linha); escada só nos adaptadores ELM */
+ if(!sp)safeNote('Primeira conexão: o app tenta a linha K do J3 (KWP rápido, endereço 0x11, KWP lento, ISO 9141) e só depois deixa o adaptador procurar sozinho. Deixe o motor desligado e a chave ligada.','warn');
+ if(await protoLadder(sp))return true;
+ if(ladStop()){status('Adaptador ok, carro não respondeu','err');enable(true);renderSafe();return false}
+ if(!sp)return protoDiscover(); /* 7º degrau: primeira vez, a busca automática é permitida */
+ if(LINK.on)return protoDiscover(); /* J3-LINK: ATSP0 só usa o protocolo guardado nele; não caça na linha */
  $('protoAsk').hidden=false;status('Adaptador ok, carro não respondeu','err');
- $('proto').textContent='O carro não respondeu no protocolo memorizado nem na linha K. Chave ligada? Veja o aviso abaixo.';enable(true);renderSafe();return false}
+ $('proto').textContent='O carro não respondeu no protocolo memorizado nem nas 5 tentativas da linha K (KWP rápido, endereço físico 0x11, KWP lento, ISO 9141). Chave ligada? Veja o aviso abaixo e o "Diagnóstico da conexão" em Avançado.';enable(true);renderSafe();return false}
 async function protoDiscover(noSp){
  if(noSp)safeNote('Nova tentativa: o adaptador continua na busca automática (sem mandar ATSP0 de novo). Motor desligado, chave ligada.','warn');else{try{if(AUTO.run)AUTO.sp0++}catch(e){}safeNote(LINK.on?'J3-LINK: busca automática segura (o adaptador usa o protocolo guardado nele e espera a linha ficar livre).':'Primeira conexão: o adaptador vai procurar o protocolo do carro uma vez só. Deixe o motor desligado e a chave ligada.',LINK.on?'':'warn')}
- status('Procurando protocolo do carro…');if(!noSp)await cmd('ATSP0');
+ CL.rung='7-busca-automatica';clAdd('#','degrau 7: busca automática (ATSP0)'+(noSp?' sem novo ATSP0':''));
+ await ladReset();status('Procurando protocolo do carro…');if(!noSp)await cmd('ATSP0');
  const first=await cmd('0100',15000);
  if(first.some(bad)&&!gotSup(first)){status('Adaptador ok, carro não respondeu','err');$('proto').textContent='Chave ligada? Tente de novo com o motor desligado e a chave ligada.';enable(true);return false}
  let dp=dpParse((await cmd('ATDPN')).join(' '));if(!dp)dp=dpParse((await cmd('ATDP')).join(' ')); /* ATDPN estranho ("?", texto): tenta o ATDP */
  proto=dp||'?';isCan=/^[6-9AB]$/.test(dp); /* desconhecido: tratado como linha K no ritmo (conservador) */
- if(/^[1-9AB]$/.test(dp)){protoSave(dp);await cmd(ATSP_CMD[dp])} /* fixa: o adaptador não procura de novo a cada vez que liga */
+ LAD.win={n:7,id:'7-busca-automatica',p:dp||'?',d:'busca automática (ATSP0)'};
+ if(/^[1-9AB]$/.test(dp)){protoSave(dp,{rung:7});await cmd(ATSP_CMD[dp])} /* fixa: o adaptador não procura de novo a cada vez que liga */
  else if(gotSup(first)){protoSaveUnk();safeNote('O carro respondeu, mas o adaptador não disse o protocolo (ATDPN/ATDP sem resposta útil). Memorizado como "desconhecido-ok": na próxima conexão o app pergunta antes de procurar de novo.','warn');addEvent('Protocolo desconhecido, mas o carro respondeu: busca automática não vai rodar sozinha de novo');return true}
  safeNote('Protocolo descoberto e memorizado: '+(PNAMES[dp]||dp)+'. Nas próximas conexões o app vai direto nele. A busca automática só roda na primeira vez (motor desligado, chave ligada).');return true}
 async function afterProto(){
@@ -721,7 +807,8 @@ async function afterProto(){
  const v=(await cmd('ATRV')).join(' ');
  if(kline()&&!LINK.on){const r=await cmd('ATSW96');SWOK=!r.some(qmark)} /* mantém a linha K viva (~3 s) só enquanto o app está ativo; o J3-LINK cuida disso sozinho */
  await adpProbe(v);
- $('proto').textContent=`Protocolo: ${PNAMES[dp]||dp}${/^[45]$/.test(dp)?' · linha K (KWP2000)':''} · Bateria no conector: ${v} · PIDs: ${active.join(', ')}`;
+ const wn=LAD.win&&LAD.win.p===dp?LAD.win:null;
+ $('proto').textContent=`Protocolo: ${PNAMES[dp]||dp}${/^[45]$/.test(dp)?' · linha K (KWP2000)':''}${wn&&wn.h?' · central 0x11 (endereço físico)':''}${wn?' · tentativa '+wn.n+' de 7':''} · Bateria no conector: ${v} · PIDs: ${active.join(', ')}`;
  status(demo?'Conectado (demonstração)':'Conectado','on');enable(true);drawGauges({});batGuard(vRead([v]),null);batTimer(true);renderSafe()}
 $('bSerial').onclick=()=>start('serial');$('bBle').onclick=()=>start('ble');$('bDemo').onclick=()=>start('demo');
 $('bDisc').onclick=async()=>{if(!oilOn()){logging=false;$('bLog').textContent='Começar a gravar'}
@@ -733,9 +820,11 @@ const PROTO_KEY='j3diag_proto_v1',ADP_KEY='j3diag_adp_v1',AB_KEY='j3diag_ab_v1';
 const qmark=l=>/^\s*\?\s*$/.test(l);
 const kline=()=>/^[345]$/.test(proto);
 let PACE={lastTx:0,lastRx:0,slow:false},BUS={times:[],total:0,kinds:{},alerted:0,lastRow:null},SWOK=null,LPOK=null,ADP={cls:null,miss:[]},BATG={on:[],state:'',msg:'',timer:null};
-function protoLoad(){const o=lsGet(PROTO_KEY,null);if(!o||typeof o!=='object'||Array.isArray(o))return null;const p=String(o.p??'').toUpperCase();return/^[1-9AB]$/.test(p)?{p,t:Number.isFinite(+o.t)?+o.t:null}:null}
+function protoLoad(){const o=lsGet(PROTO_KEY,null);if(!o||typeof o!=='object'||Array.isArray(o))return null;const p=String(o.p??'').toUpperCase();if(!/^[1-9AB]$/.test(p))return null;
+ const up=v=>String(v??'').toUpperCase().replace(/\s/g,''),h=up(o.h),iia=up(o.iia),st=up(o.st); /* v0.9.2: cabeçalho/endereço/tempo do degrau vencedor (só valores da tabela; o resto é ignorado) */
+ return{p,t:Number.isFinite(+o.t)?+o.t:null,h:SH_CMD[h]&&/^[345]$/.test(p)?h:null,iia:IIA_CMD[iia]&&iia!=='33'&&/^[34]$/.test(p)?iia:null,st:ST_CMD[st]?st:null,rung:Number.isFinite(+o.rung)&&+o.rung>=1&&+o.rung<=7?+o.rung:null}}
 let protoMem=null;const protoRaw=()=>{try{return localStorage.getItem(PROTO_KEY)!=null}catch(e){return false}};
-function protoSave(p){if(!demo){protoMem=p;lsSet(PROTO_KEY,{v:1,p,t:Date.now()})}}
+function protoSave(p,x){if(!demo){protoMem=p;const o={v:1,p,t:Date.now()};if(x){if(x.h)o.h=x.h;if(x.iia)o.iia=x.iia;if(x.st)o.st=x.st;if(x.rung)o.rung=x.rung}lsSet(PROTO_KEY,o)}} /* esquema v1 estendido (h, iia, st, rung opcionais): versões antigas leem só o p */
 function adpLoad(){const o=lsGet(ADP_KEY,null);if(!o||typeof o!=='object'||Array.isArray(o)||!['genuino','completo','limitado','j3link'].includes(o.cls))return null;
  return{cls:o.cls,label:String(o.label||''),ver:String(o.ver||''),miss:Array.isArray(o.miss)?o.miss.map(String).slice(0,10):[],lp:o.lp===false?false:o.lp===true?true:null,t:Number.isFinite(+o.t)?+o.t:null}}
 function adpSave(){if(!demo&&ADP.cls)lsSet(ADP_KEY,{v:1,cls:ADP.cls,label:ADP.label,ver:ADP.ver,miss:ADP.miss,lp:LPOK,t:Date.now()})}
@@ -836,7 +925,7 @@ $('bAbPlugS').onclick=()=>abAnswer('plug',true);$('bAbPlugN').onclick=()=>abAnsw
 $('bAbAppS').onclick=()=>abAnswer('app',true);$('bAbAppN').onclick=()=>abAnswer('app',false);
 $('bAbReset').onclick=()=>{try{localStorage.removeItem(AB_KEY)}catch(e){}renderAb()};
 function renderSafe(){const sp=protoLoad();
- $('safeSt').textContent=(sp?'Protocolo memorizado: '+(PNAMES[sp.p]||sp.p)+'. O app vai direto nele (sem busca automática).':protoUnk()?'Protocolo: desconhecido, mas o carro respondeu. O app pergunta antes de procurar de novo.':'Protocolo: ainda não descoberto. Na primeira conexão: motor desligado, chave ligada.')+
+ $('safeSt').textContent=(sp?'Protocolo memorizado: '+(PNAMES[sp.p]||sp.p)+(sp.h?' · cabeçalho '+sp.h.replace(/(..)(?=.)/g,'$1 ')+(sp.h.slice(2,4)==='11'?' (central 0x11)':''):'')+(sp.iia?' · init em 0x'+sp.iia:'')+(sp.rung?' · tentativa '+sp.rung+' de 7':'')+'. O app vai direto nele (sem busca automática).':protoUnk()?'Protocolo: desconhecido, mas o carro respondeu. O app pergunta antes de procurar de novo.':'Protocolo: ainda não descoberto. Na primeira conexão: motor desligado, chave ligada.')+
   (T&&proto?' · Leitura '+(kline()?'lenta (linha K, até 6 pedidos/s)':'normal (CAN)')+(PACE.slow?' · ritmo reduzido pela metade por erros':''):'')+(BUS.total?' · Erros de comunicação: '+BUS.total:'');
  const A=ADP.cls?ADP:adpLoad();
  if(A&&A.cls==='j3link'){$('adpInfo').innerHTML='<b>Adaptador: J3-LINK (nosso)</b>'+(ADP.cls?'':' <span class="mut">(última conexão)</span>')+'<p>'+escH(adpAdvice())+'</p>';renderLink();try{renderSeal()}catch(e){}return}
@@ -847,7 +936,7 @@ $('bRedisc').onclick=async()=>{
  try{localStorage.removeItem(PROTO_KEY)}catch(e){}protoMem=null;
  if(!T){safeNote('Protocolo esquecido. Na próxima conexão o adaptador procura de novo (motor desligado, chave ligada).');renderSafe();return}
  await protoRetry()};
-async function protoRetry(noSp){$('protoAsk').hidden=true;obdInit=true;try{await cmd('ATPC',1500);proto='';isCan=false;if(await protoDiscover(noSp===true))await afterProto()}catch(e){logc('protocolo: '+e.message)}finally{obdInit=false}renderSafe()}
+async function protoRetry(noSp){$('protoAsk').hidden=true;obdInit=true;clStart(noSp===true?'nova tentativa da busca automática':'busca automática (ATSP0)',true);let ok=false;try{await cmd('ATPC',1500);LAD.lastEnd=Date.now();proto='';isCan=false;if(await protoDiscover(noSp===true)){ok=true;await afterProto()}}catch(e){logc('protocolo: '+e.message);clAdd('!','erro: '+e.message)}finally{obdInit=false;clEnd(ok?'ok':'carro não respondeu')}renderSafe()}
 $('bProtoYes').onclick=()=>T&&!obdInit?protoRetry(false):null;
 $('bProtoNo').onclick=()=>{$('protoAsk').hidden=true;safeNote('Sem busca automática. Confira se a chave está ligada e tente conectar de novo.')};
 
@@ -1236,7 +1325,7 @@ const VD=0.001332; /* cilindrada do J3 1.4 em m³ */
 
 /* --- respostas em vários quadros: CAN ISO-TP (014 / 0:... / 1:...) e linhas simples (linha K) --- */
 function isoMsgs(lines){
- const ls=lines.filter(l=>!/SEARCHING|BUS INIT/i.test(l)).map(l=>l.replace(/\s/g,'').toUpperCase());
+ const ls=rxClean(lines).map(l=>l.replace(/\s/g,'').toUpperCase());
  const out=[];let cur=null,len=null,pend=null;
  const fin=()=>{if(cur!=null){out.push(len?cur.slice(0,len*2):cur)}cur=null;len=null};
  for(const l of ls){const m=l.match(/^([0-9A-F]):([0-9A-F]*)$/);
@@ -1996,7 +2085,7 @@ $('bPrint').onclick=()=>prPrint();$('bPrUpd').onclick=()=>renderPr();
 try{globalThis.addEventListener?.('afterprint',()=>{try{document.body?.classList?.remove('pr-on')}catch(e){}})}catch(e){}
 
 /* ---------- Seus dados (LGPD) ---------- */
-const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1'];
+const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1'];
 function lsKeys(){const s=new Set(J3_KEYS);try{const n=Math.min(+localStorage.length||0,1000);for(let i=0;i<n;i++){const k=localStorage.key(i);if(typeof k==='string'&&k.startsWith('j3diag_'))s.add(k)}}catch(e){}return[...s]}
 function dataExport(){const d={};for(const k of lsKeys()){let raw=null;try{raw=localStorage.getItem(k)}catch(e){}if(raw==null)continue;try{d[k]=JSON.parse(raw)}catch(e){d[k]=raw}}
  return JSON.stringify({app:'J3 Diag',formato:1,exportado_em:new Date().toISOString(),aviso:'Estes são todos os dados que o app guardou neste navegador. Contém placa/chassi se você informou.',dados:d},null,1)}
@@ -2007,7 +2096,7 @@ $('bWipe').onclick=()=>{if(logging||CK.run||T){$('privMsg').textContent='Pare a 
 $('bWipeNo').onclick=()=>{$('wipeBox').hidden=true;$('privMsg').textContent='Nada foi apagado.'};
 function wipeAll(){if(logging||CK.run||T)return false;let n=0,fail=0;
  for(const k of lsKeys()){try{if(localStorage.getItem(k)!=null){localStorage.removeItem(k);n++}}catch(e){fail++}}
- DH={codes:{},clears:[]};FIX=[];caps=[];viewCap=null;SW={parts:{},test:null};AS.base=baseNew();protoMem=null;ckLast=null;CAR=carLoad();lastBat=null;ecuId=null;rows=[];events=[];LPOK=null;ADP={cls:null,miss:[]};ADS={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),req:0,err:0,to:0,lat:[]};PU={codes:[],when:{},label:'',v:null};
+ DH={codes:{},clears:[]};FIX=[];caps=[];viewCap=null;SW={parts:{},test:null};AS.base=baseNew();protoMem=null;CL={on:false,t0:0,when:null,why:'',rung:'',lines:[],result:''};try{clRender()}catch(e){}ckLast=null;CAR=carLoad();lastBat=null;ecuId=null;rows=[];events=[];LPOK=null;ADP={cls:null,miss:[]};ADS={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),req:0,err:0,to:0,lat:[]};PU={codes:[],when:{},label:'',v:null};
  const R=f=>{try{f()}catch(e){}};
  R(()=>{$('carPlaca').value='';$('carKm').value='';$('ecuDelphi').value='';$('ecuJac').value='';$('privOut').value='';$('privOut').hidden=true});
  [renderPat,renderFix,renderCaps,partsLoadUI,renderSuspects,renderSwap,renderEvents,renderEcuId,renderAssist,renderSafe,renderAb,renderPr].forEach(R);R(()=>ckRender(null));R(()=>{$('logInfo').textContent=''});
@@ -2063,7 +2152,7 @@ const CLD_ST=[['rpm','0C',0,'rpm'],['temp_agua','05',0,'°C'],['tensao','V',2,'V
 function cldItem(x){return{titulo:x.title||'',codigos:x.codes||(x.code?[x.code]:[]),por_que:x.why||'',passos:(x.steps||[]).slice(0,4)}}
 function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacote:1,app:APP_VER,app_data:APP_DATE,gerado_em:new Date().toISOString(),gerado_local:fmtDT(Date.now()),demonstracao:!!demo,somente_leitura:true,dados_mascarados:!full};
  D.veiculo={modelo:'JAC J3 1.4 16V VVT (perfil do app)',placa:CAR&&CAR.placa?placaShow(CAR.placa):null,km:CAR&&CAR.km?CAR.km:null,km_em:CAR&&CAR.kmT?cldIso(CAR.kmT):null,vin:CAR&&CAR.vin?vinShow(CAR.vin):null};
- try{const A=ADP.cls?ADP:adpLoad(),S=sealEval(),sp=protoLoad();D.conexao={conectado:!!T,protocolo:proto||null,protocolo_memorizado:sp?sp.p+' ('+(PNAMES[sp.p]||'?')+')':null,can:!!isCan,
+ try{const A=ADP.cls?ADP:adpLoad(),S=sealEval(),sp=protoLoad();D.conexao={conectado:!!T,protocolo:proto||null,protocolo_memorizado:sp?sp.p+' ('+(PNAMES[sp.p]||'?')+')'+(sp.h?' · cabeçalho '+sp.h:'')+(sp.iia?' · init 0x'+sp.iia:'')+(sp.rung?' · tentativa '+sp.rung:''):null,can:!!isCan,
   adaptador:A?{classe:A.cls,nome:A.label||'',versao:A.ver||'',nao_responde:A.miss||[],ultima_conexao:!ADP.cls}:null,
   avaliacao:S?{nota:S.grade,pontos:S.score,provisoria:!!S.prov,resumo:S.label,conselhos:S.advice}:null,erros_comunicacao:BUS.total,ritmo_reduzido:!!PACE.slow}}catch(e){D.conexao={erro:e.message}}
  const dd=a=>a.map(c=>({codigo:c,descricao:dtcText(c)}));
@@ -2080,6 +2169,7 @@ function cldData(){const full=showFull(),D={formato:'j3diag-pacote',versao_pacot
  D.modo06=m06?{formato:m06.mode==='can'?'padronizado (CAN)':'nao_padronizado',por_cilindro:m06Counts(m06),total:m06.total&&m06.total.cnt!=null?m06.total.cnt:null,resumo:m06Summary(m06),lido_em:cldIso(m06.t),demonstracao:!!m06.demo}:null;
  D.modo09=ecuId?{vin:ecuId['02'].ns?null:vinShow(ecuId['02'].v.v),calibracao:ecuId['04'].ns?null:ecuId['04'].v,cvn:ecuId['06'].ns?null:ecuId['06'].v,nome_central:ecuId['0A'].ns?null:ecuId['0A'].v,demonstracao:!!ecuId.demo}:null;
  try{D.oleo={conectado:oilOn(),ultima_leitura:oil.t?{pressao_bar:oil.P,luz:oil.L,bateria_modulo_v:oil.OV,em:cldIso(oil.t)}:null,luz_acendeu:oilStats.lampOn,luz_com_pressao_boa:oilStats.lampOnGood,luz_com_pressao_baixa:oilStats.lampOnLow,pressao_baixa_sem_luz:oilStats.lowNoLamp}}catch(e){D.oleo=null}
+ try{const G=clGet();D.diagnostico_conexao=G?{inicio:G.when?cldIso(G.when):null,motivo:G.why,resultado:G.result,tentativa_vencedora:G.win,conexao_anterior:!!G.anterior,versao_app:G.app,linhas:clTextLines(G,250).slice(1)}:null}catch(e){D.diagnostico_conexao={erro:e.message}}
  D.aviso=DISC;return D}
 function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '+s.med+' / '+s.max+' '+s.unidade+' ('+s.n+')':'—';
  L.push('J3 DIAG — PACOTE PARA ANÁLISE v1');
@@ -2102,6 +2192,7 @@ function cldText(D){const L=[],nv=v=>v==null||v===''?'—':v,st=s=>s?s.min+' / '
  L.push('[MODO 06] '+(D.modo06?D.modo06.resumo+(D.modo06.total!=null?' · total '+D.modo06.total:'')+(D.modo06.demonstracao?' (demonstração)':''):'não lido'));
  L.push('[MODO 09] '+(D.modo09?'VIN '+nv(D.modo09.vin)+' · calibração '+nv(D.modo09.calibracao&&D.modo09.calibracao.join(', '))+' · nome '+nv(D.modo09.nome_central):'não lido'));
  const O=D.oleo;L.push('[ÓLEO] '+(O?(O.conectado?'módulo conectado':'módulo não conectado')+(O.ultima_leitura?' · última pressão '+nv(O.ultima_leitura.pressao_bar)+' bar':'')+' · luz acendeu '+O.luz_acendeu+'x (pressão boa '+O.luz_com_pressao_boa+', baixa '+O.luz_com_pressao_baixa+') · pressão baixa sem luz '+O.pressao_baixa_sem_luz+'x':'—'));
+ const CD=D.diagnostico_conexao;if(CD&&CD.linhas){L.push('[DIAGNÓSTICO DA CONEXÃO] '+(CD.inicio?fmtDT(CD.inicio):'—')+' · '+nv(CD.motivo)+' · resultado: '+nv(CD.resultado)+(CD.tentativa_vencedora?' · venceu a tentativa '+CD.tentativa_vencedora.n+' ('+CD.tentativa_vencedora.id+')':'')+(CD.conexao_anterior?' · conexão anterior':''));CD.linhas.forEach(x=>L.push(' '+x))}else L.push('[DIAGNÓSTICO DA CONEXÃO] nenhuma conexão registrada');
  L.push('[AVISO] '+D.aviso);return L.join('\n')}
 function cldBuild(){const D=cldData(),txt=cldText(D),json=JSON.stringify(D,null,1);
  const full=txt+'\n\n=== JSON (mesmos dados) ===\n'+json+'\n';
@@ -2153,8 +2244,10 @@ async function autoAnswer(opts){const vs=opts.map(o=>o[0]);
   autoAskShow('');if(!autoAlive())return'cancel';if(ans==='pular')autoMsg('Partida pulada (ninguém deu a partida em 20 s).');return ans}
  return vs.includes('pular')?'pular':vs[vs.length-1]}
 function autoCancel(){if(!AUTO.run)return;AUTO.cancel=true;autoMsg('Cancelando… (termina o pedido em andamento)');if(AUTO.wake)AUTO.wake('cancel');if(CK.run){CK.cancel=true;if(CK.wait)CK.wait('cancel')}}
-async function autoTryCar(m){if(m==='sp0')await protoRetry(false);else if(m==='again')await protoRetry(true);
- else{obdInit=true;try{await cmd('ATPC',1500);proto='';isCan=false;if(await protoConnect())await afterProto()}catch(e){logc('automático: '+e.message)}finally{obdInit=false}}
+async function autoTryCar(m){if(m==='sp0')await protoRetry(false);
+ else if(m==='again'){ /* v0.9.2: depois da única busca automática, as novas tentativas usam a escada da linha K (memorizado, KWP rápido, 0x11, KWP lento, ISO 9141), sem novo ATSP0 */
+  obdInit=true;clStart('automático: nova tentativa (escada, sem ATSP0)',true);let ok=false;try{await cmd('ATPC',1500);LAD.lastEnd=Date.now();proto='';isCan=false;if(await protoLadder(protoLoad())){ok=true;await afterProto()}else{status('Adaptador ok, carro não respondeu','err');enable(true)}}catch(e){logc('automático: '+e.message);clAdd('!','erro: '+e.message)}finally{obdInit=false;clEnd(ok?'ok':'carro não respondeu')}}
+ else{obdInit=true;clStart('automático: nova tentativa (escada de conexão)',true);let ok=false;try{await cmd('ATPC',1500);LAD.lastEnd=Date.now();proto='';isCan=false;if(await protoConnect()){ok=true;await afterProto()}}catch(e){logc('automático: '+e.message);clAdd('!','erro: '+e.message)}finally{obdInit=false;clEnd(ok?'ok':'carro não respondeu')}}
  try{$('protoAsk').hidden=true}catch(e){}return autoOk()}
 async function autoRun(kind){if(AUTO.run||CK.run)return null;
  AUTO={run:true,cancel:false,st:[],sp0:0,res:null,wake:null};const R={status:'ok'};AUTO.res=R;
@@ -2217,6 +2310,7 @@ if(!lsGet(ONB_KEY,null))onbOpen();
 try{const s=JSON.parse(localStorage.getItem('j3diag_last')||'null');if(s&&Array.isArray(s.events)&&s.events.length){events=s.events.filter(e=>e&&typeof e.txt==='string').map(e=>({...e,t:new Date(e.t)}));rows=Array.isArray(s.rows)?s.rows.filter(r=>r&&typeof r==='object'):[];renderEvents();$('logInfo').textContent='Última gravação recuperada: '+rows.length+' leituras'}}catch(e){}
 drawGauges({});
 try{renderSafe();renderAb()}catch(e){}
+try{clRender();$('adv_conn').addEventListener('toggle',()=>{try{clRender()}catch(e){}})}catch(e){}
 try{cldUpd()}catch(e){}
 }
 </script>
