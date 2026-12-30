@@ -1,0 +1,1839 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101416">
+<title>J3 Diag · Motor 3D (protótipo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101416;--pn:#192024;--pn2:#1f282d;--ln:#2a3338;--ink:#e9eef0;--mut:#93a1a8;--ac:#3fb6a8;--warn:#e8a33d;--bad:#e5534b;--sheet-h:46vh}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45;overflow:hidden}
+button{font:inherit;color:inherit}
+#stage{position:fixed;inset:0;background:radial-gradient(120% 80% at 50% 30%,#1a2327 0%,#101416 70%)}
+#c3d{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);white-space:nowrap;font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(16,20,22,.86);border:1px solid var(--ln);color:var(--ink);will-change:transform}
+.lbl.rank{background:var(--warn);color:#1b1205;border-color:#f6c77a;min-width:24px;text-align:center;padding:3px 7px}
+.lbl.rank.r1{background:var(--bad);color:#fff;border-color:#ff8f88}
+.lbl.sel{background:var(--ac);color:#06201d;border-color:#8fe0d6}
+.lbl.inset{background:#2b2138;border-color:#6f4f97;color:#e5d6f7;font-weight:500}
+.lbl.small{font-size:11px;font-weight:500;padding:2px 6px;opacity:.92}
+#top{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;flex-direction:column;gap:8px;pointer-events:none;z-index:5}
+#brand{display:flex;align-items:baseline;gap:8px;pointer-events:auto}
+#brand b{font-size:16px;letter-spacing:.2px}
+#brand span{color:var(--mut);font-size:12px}
+#tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;padding-bottom:2px}
+#tools::-webkit-scrollbar{display:none}
+.tbtn{flex:0 0 auto;border:1px solid var(--ln);background:rgba(25,32,36,.92);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:500;cursor:pointer}
+.tbtn[aria-pressed="true"]{background:var(--ac);color:#06201d;border-color:var(--ac)}
+#stamp{position:fixed;left:10px;z-index:4;font-size:11px;color:var(--mut);background:rgba(16,20,22,.75);padding:3px 8px;border-radius:6px;pointer-events:none;bottom:calc(var(--sheet-h) + 8px)}
+#status{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:3;color:var(--mut);font-size:14px;text-align:center;max-width:300px;padding:12px 16px;border-radius:12px;background:rgba(25,32,36,.9);border:1px solid var(--ln)}
+#status[hidden]{display:none}
+#sheet{position:fixed;left:0;right:0;bottom:0;height:var(--sheet-h);background:var(--pn);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;z-index:6;display:flex;flex-direction:column;transition:height .22s ease;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+#grab{border:0;background:none;padding:8px 0 2px;cursor:pointer;width:100%}
+#grab i{display:block;margin:0 auto;width:42px;height:5px;border-radius:3px;background:#3b474d}
+#tabs{display:flex;gap:4px;padding:2px 10px 8px;border-bottom:1px solid var(--ln)}
+.tab{flex:1;border:0;background:none;padding:8px 4px;border-radius:10px;color:var(--mut);font-weight:600;font-size:14px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--pn2);color:var(--ink)}
+.pane{flex:1;overflow-y:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 18px);-webkit-overflow-scrolling:touch}
+.pane[hidden]{display:none}
+@media (min-width:900px){
+  :root{--sheet-h:0px}
+  #sheet{left:auto;top:0;width:410px;height:100%!important;border-radius:0;border-top:0;border-left:1px solid var(--ln)}
+  #grab{display:none}
+  #stage{right:410px}
+  #top{right:410px}
+  #stamp{bottom:10px}
+}
+h2{font-size:19px;margin:2px 0 6px;line-height:1.25}
+h3{font-size:14px;margin:18px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;font-weight:600}
+p{margin:6px 0}
+.mut{color:var(--mut)}
+.small{font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ln);background:var(--pn2);border-radius:999px;padding:5px 10px;font-size:13px;margin:0 6px 6px 0;cursor:pointer}
+.chip.code{font-variant-numeric:tabular-nums;font-weight:600}
+.chip.on{border-color:var(--ac);color:var(--ac)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:0 0 auto}
+.inp{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);font:inherit;font-size:16px;text-transform:uppercase}
+.inp.nocase{text-transform:none}
+.list{list-style:none;margin:0;padding:0}
+.list li button{width:100%;text-align:left;border:0;background:none;padding:9px 6px;border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:10px;cursor:pointer}
+.list li button:active{background:var(--pn2)}
+.grp{margin:14px 0 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+.card{background:var(--pn2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;margin:8px 0}
+.card.danger{border-color:#6b2c29;background:#2a1a1a}
+.card.warn{border-color:#6b5226;background:#2a2318}
+.card.note{border-color:#2d5e58;background:#16282a}
+.card ul,.card ol{margin:4px 0;padding-left:20px}
+.card li{margin:4px 0}
+.sev{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;margin:2px 0 6px}
+.sev.alta{background:var(--bad);color:#fff}.sev.media{background:var(--warn);color:#1b1205}.sev.baixa{background:#2d5e58;color:#d6f3ef}
+.codebig{font-size:13px;font-weight:700;color:var(--ac);letter-spacing:.5px}
+.sus{list-style:none;padding:0;margin:0}
+.sus li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--ln)}
+.sus .n{flex:0 0 26px;height:26px;border-radius:50%;background:var(--warn);color:#1b1205;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+.sus li:first-child .n{background:var(--bad);color:#fff}
+.sus button{border:0;background:none;padding:0;text-align:left;cursor:pointer;font-weight:600;text-decoration:underline;text-decoration-color:#4a585e;text-underline-offset:3px}
+.steps{list-style:none;padding:0;margin:0;counter-reset:s}
+.steps li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--ln)}
+.steps input{width:20px;height:20px;margin-top:2px;flex:0 0 auto;accent-color:var(--ac)}
+.steps li.done .tx{color:var(--mut);text-decoration:line-through}
+.link{border:0;background:none;color:var(--ac);padding:0;cursor:pointer;font-size:13px;font-weight:600}
+.res{display:grid;gap:6px}
+.res div{padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--ln)}
+.res b{display:block;font-size:13px;color:var(--ink)}
+.spec{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--ln);font-size:13px}
+.spec .v{text-align:right;font-weight:600}
+.src{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-top:3px;font-weight:600}
+.src.manual{background:#1c3b37;color:#9fe3d9}.src.referencia{background:#3a3220;color:#f2d28f}.src.generico{background:#3b2222;color:#f3aaa5}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{border:1px solid var(--ln);background:var(--pn2);border-radius:10px;padding:10px 14px;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--ac);color:#06201d;border-color:var(--ac)}
+.toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);background:var(--ac);color:#06201d;padding:8px 14px;border-radius:10px;font-weight:600;z-index:9;font-size:14px}
+.disc{font-size:12px;color:var(--mut);border-top:1px solid var(--ln);margin-top:18px;padding-top:10px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="stage"><canvas id="c3d" aria-label="Motor em 3D. Toque numa peça para ver detalhes."></canvas><div id="labels"></div></div>
+<div id="status">Carregando o desenho 3D…</div>
+<div id="top">
+  <div id="brand"><b>J3 Diag · Motor 3D</b><span>JAC J3 1.4 16V VVT</span></div>
+  <div id="tools" role="toolbar" aria-label="Modos de visualização">
+    <button class="tbtn" id="bExplode" aria-pressed="false">Explodir</button>
+    <button class="tbtn" id="bXray" aria-pressed="false">Raio-X</button>
+    <button class="tbtn" id="bIsolate" aria-pressed="false">Isolar peça</button>
+    <button class="tbtn" id="bNames" aria-pressed="false">Nomes</button>
+    <button class="tbtn" id="bReset">Recentrar</button>
+    <button class="tbtn" id="bClear">Limpar destaque</button>
+  </div>
+</div>
+<div id="stamp">Ilustração esquemática — posições aproximadas</div>
+<aside id="sheet" data-state="mid">
+  <button id="grab" aria-label="Aumentar ou diminuir o painel"><i></i></button>
+  <div id="tabs" role="tablist">
+    <button class="tab" role="tab" id="tDiag" aria-selected="true">Diagnóstico</button>
+    <button class="tab" role="tab" id="tPart" aria-selected="false">Peças</button>
+    <button class="tab" role="tab" id="tAbout" aria-selected="false">Sobre</button>
+  </div>
+  <div class="pane" id="pDiag"></div>
+  <div class="pane" id="pPart" hidden></div>
+  <div class="pane" id="pAbout" hidden></div>
+</aside>
+
+<!-- ============================================================
+     DADOS (editável / traduzível). Tudo que é texto fica aqui.
+     src dos valores: "manual" = manual de oficina; "referencia" =
+     referência da família do motor; "generico" = valor genérico,
+     confirmar no manual.
+     ============================================================ -->
+<script id="j3-data">
+(function (root) {
+'use strict';
+var SAFE = {
+  frio: 'Trabalhe com o motor FRIO (espere pelo menos 1 hora). Coletor de escape, catalisador e radiador queimam a pele.',
+  girando: 'Com o motor ligado: mãos, cabelo, roupas e ferramentas longe da correia, das polias e da ventoinha. A ventoinha pode ligar sozinha mesmo com o motor desligado e a chave ligada.',
+  ignicao: 'Desligue a ignição e tire a chave antes de soltar qualquer conector. Nunca segure bobina ou vela com o motor ligado (alta tensão).',
+  combustivel: 'Combustível: nada de cigarro, chama ou faísca por perto. A linha de combustível fica sob pressão mesmo com o motor desligado — não solte mangueiras de combustível sem saber aliviar a pressão.',
+  piscando: 'Luz da injeção PISCANDO = falha de combustão forte. Diminua a velocidade, não acelere fundo e rode o mínimo possível: combustível não queimado superaquece o catalisador (pode danificá-lo e até causar incêndio).',
+  oleo: 'Luz do óleo acesa com o motor acelerado ou com o carro andando: pare em local seguro e desligue o motor. Rodar sem pressão de óleo pode fundir o motor em minutos.',
+  radiador: 'Nunca abra a tampa do reservatório ou do radiador com o motor quente — o líquido sai fervendo e sob pressão.',
+  bateria: 'Bateria: solte primeiro o cabo negativo (−) e recoloque-o por último. Não deixe ferramenta encostar no positivo (+) e na lataria ao mesmo tempo. Sem faíscas perto da bateria.',
+  elevar: 'Nunca fique embaixo do carro apoiado só no macaco. Use cavaletes em piso firme e plano.',
+  fios: 'Não fure fios para medir: a umidade entra e cria um defeito novo. Meça por trás do conector, com ponta fina.',
+  borboleta: 'Corpo de borboleta eletrônico: não coloque o dedo dentro dele e não force a borboleta com a ignição ligada — o motorzinho pode fechá-la de repente.',
+  freio: 'O interruptor do pedal de freio também acende as luzes de freio. Depois de mexer nele, peça para alguém olhar atrás do carro: as luzes devem acender ao pisar e apagar ao soltar. Não rode sem luz de freio.',
+  potencia: 'Com a potência limitada o carro pode não responder numa ultrapassagem, numa subida ou ao entrar numa via rápida. Não arrisque: rode só até um local seguro ou até o mecânico.',
+  central: 'Não abra a central, não faça “ponte” entre pinos e não teste os pinos dela com lâmpada de teste ou fio direto: um curto na referência de 5 V ou numa saída pode danificar a central de verdade. Com multímetro, meça por trás do conector, sem forçar os terminais.',
+  apagar: 'Antes de apagar os códigos, anote ou salve no app os códigos e os “dados congelados” (freeze frame). Eles mostram em que condição a falha aconteceu.'
+};
+
+var SPECS = {
+  vela_torque:      { label: 'Torque de aperto da vela', value: '34 ± 4 N·m', src: 'manual' },
+  oleo_interruptor: { label: 'Interruptor de pressão do óleo: rosca e torque', value: 'R1/8 · 10 ± 2 N·m', src: 'manual' },
+  vvt_parafuso:     { label: 'Parafuso da engrenagem do VVT', value: '64,5 ± 5,5 N·m', src: 'manual' },
+  compressao:       { label: 'Compressão dos cilindros', value: 'padrão 1500 kPa (≈15 bar) · mínimo 1200 kPa · diferença máxima entre cilindros 150 kPa', src: 'manual' },
+  folga:            { label: 'Folga de válvulas (motor frio)', value: 'admissão 0,19–0,25 mm · escape 0,27–0,33 mm', src: 'manual' },
+  pressao_oleo:     { label: 'Pressão do óleo em marcha lenta, motor quente', value: 'acima de 100 kPa (≈1 bar)', src: 'referencia' },
+  termostato:       { label: 'Válvula termostática: código da peça', value: '1041200GG010', src: 'manual' },
+  oleo:             { label: 'Óleo do motor', value: '15W40', src: 'manual' },
+  termostato_abertura: { label: 'Temperatura de abertura da termostática', value: 'por volta de 80–90 °C', src: 'generico' },
+  pressao_comb:     { label: 'Pressão de combustível', value: 'tipicamente 3–4 bar em injeção multiponto', src: 'generico' },
+  injetor_resist:   { label: 'Resistência do bico injetor', value: '≈ 11–16 Ω (injetor de alta impedância)', src: 'generico' },
+  lambda_tensao:    { label: 'Sonda pré (motor quente)', value: 'oscila entre ~0,1 e ~0,9 V, várias vezes por segundo', src: 'generico' },
+  lambda_pos:       { label: 'Sonda pós (catalisador bom)', value: 'sinal mais estável, sem copiar a sonda pré', src: 'generico' },
+  lambda_aquecedor: { label: 'Aquecedor da sonda (resistência)', value: 'alguns ohms (tipicamente 2–15 Ω)', src: 'generico' },
+  bateria:          { label: 'Tensão da bateria', value: '≈ 12,4–12,7 V desligado · ≈ 13,5–14,7 V com motor ligado', src: 'generico' },
+  ect_temp:         { label: 'Temperatura do motor aquecido (no app)', value: '≈ 85–100 °C', src: 'generico' },
+  trims:            { label: 'Correção de combustível (trim) curta + longa', value: 'normal entre −10% e +10%', src: 'generico' },
+  ocv_resist:       { label: 'Resistência do solenoide do VVT (OCV)', value: 'geralmente 6–12 Ω', src: 'generico' },
+  map_lenta:        { label: 'MAP em marcha lenta, motor quente', value: '≈ 25–40 kPa', src: 'generico' },
+  tps:              { label: 'Sinais TPS 1 e TPS 2', value: 'variam suavemente, sem saltos, um espelhando o outro', src: 'generico' },
+  lenta:            { label: 'Marcha lenta (motor quente)', value: '≈ 750–900 rpm', src: 'generico' },
+  ref_5v:           { label: 'Referência dos sensores (chave ligada, motor desligado)', value: '≈ 5,0 V entre o fio de referência e o terra do sensor (tipicamente 4,8–5,2 V)', src: 'generico' },
+  queda_terra:      { label: 'Queda de tensão no terra (motor ligado)', value: 'abaixo de ~0,1–0,2 V entre o terra da central/motor e o negativo da bateria', src: 'generico' },
+  map_chave:        { label: 'MAP com chave ligada e motor desligado', value: 'próximo da pressão do ar ambiente (≈ 95–101 kPa perto do nível do mar; menor em lugares altos)', src: 'generico' },
+  pedal_sinais:     { label: 'Sinais dos 2 sensores do pedal (D e E)', value: 'sobem suavemente ao pisar, sem saltos; em muitos carros um vale cerca da metade do outro', src: 'generico' }
+};
+
+var SYSTEMS = {
+  estrutura:     { name: 'Estrutura do motor', color: '#8a979e' },
+  ignicao:       { name: 'Ignição', color: '#f08a4b' },
+  combustivel:   { name: 'Combustível', color: '#6f86e8' },
+  ar:            { name: 'Admissão de ar', color: '#3fb6a8' },
+  arrefecimento: { name: 'Arrefecimento', color: '#4cc3e6' },
+  lubrificacao:  { name: 'Lubrificação', color: '#d8c14a' },
+  sincronismo:   { name: 'Sincronismo / VVT', color: '#7cc46a' },
+  escape:        { name: 'Escapamento', color: '#c97a5e' },
+  eletrico:      { name: 'Elétrica e módulo', color: '#b07ae0' }
+};
+
+var PARTS = {
+  bloco: { name: 'Bloco do motor', sys: 'estrutura', cover: true,
+    what: 'A peça principal do motor, onde ficam os 4 cilindros, os pistões e o virabrequim.',
+    does: 'Segura tudo. É dentro dele que a queima do combustível vira movimento.',
+    fail: ['Vazamento de óleo ou de água pelas juntas', 'Barulho de batida metálica (desgaste interno)', 'Consumo de óleo e fumaça azulada'],
+    specs: ['compressao'] },
+  cabecote: { name: 'Cabeçote', sys: 'estrutura', cover: true,
+    what: 'A parte de cima do motor, em alumínio, com as 16 válvulas e os 2 eixos de comando.',
+    does: 'Abre e fecha a entrada de ar e a saída dos gases de cada cilindro na hora certa.',
+    fail: ['Compressão baixa em um cilindro (válvula sem vedar)', 'Falha de combustão em um cilindro só', 'Superaquecimento, água misturada no óleo (junta do cabeçote)', 'Barulho de “tec-tec” com folga de válvula errada'],
+    specs: ['compressao', 'folga'] },
+  tampa_valvulas: { name: 'Tampa de válvulas', sys: 'estrutura', cover: true,
+    what: 'Tampa no alto do motor por onde passam as bobinas. Embaixo dela ficam os comandos e as válvulas.',
+    does: 'Fecha o cabeçote e segura o óleo lá dentro. Nela fica a tampa de abastecimento de óleo.',
+    fail: ['Vazamento de óleo pelas bordas', 'Óleo dentro dos poços das velas (junta ou retentores), o que estraga bobina e causa falha', 'Cheiro de óleo queimado no escape'],
+    specs: ['oleo'] },
+  flauta: { name: 'Flauta (galeria de combustível)', sys: 'combustivel',
+    what: 'Tubo que leva o combustível até os 4 bicos injetores.',
+    does: 'Distribui o combustível sob pressão para os injetores.',
+    fail: ['Vazamento e cheiro de combustível (risco de incêndio)', 'Pressão baixa se a bomba ou o filtro de combustível estiverem fracos'],
+    specs: ['pressao_comb'] },
+  coletor_admissao: { name: 'Coletor de admissão', sys: 'ar',
+    what: 'Caixa com 4 dutos que leva o ar do corpo de borboleta até cada cilindro.',
+    does: 'Distribui o ar. Qualquer furo ou junta ruim aqui deixa entrar ar “falso”, que a central não mediu.',
+    fail: ['Marcha lenta irregular ou alta', 'Mistura pobre (P0171)', 'Assobio com o motor ligado'] },
+  corpo_borboleta: { name: 'Corpo de borboleta eletrônico', sys: 'ar',
+    what: 'Válvula motorizada na entrada do coletor, com dois sensores de posição (TPS) por dentro.',
+    does: 'Abre mais ou menos conforme você pisa no acelerador. O pedal manda um sinal elétrico, não existe cabo.',
+    fail: ['Marcha lenta instável ou motor apagando', 'Carro sem força, em “modo de segurança”', 'Códigos P0120–P0123, P2135, P0505–P0507'],
+    specs: ['tps', 'lenta'] },
+  sensor_map: { name: 'Sensor MAP/IAT', sys: 'ar',
+    what: 'Sensor no coletor que mede a pressão (vácuo) e a temperatura do ar que entra.',
+    does: 'Ajuda a central a calcular quanto ar entrou e quanto combustível injetar.',
+    fail: ['Falta de força, consumo alto', 'Marcha lenta ruim', 'Mistura rica ou pobre', 'P0107 (sinal baixo): quase sempre referência de 5 V, terra ou conector'],
+    specs: ['map_lenta', 'map_chave', 'ref_5v'] },
+  sensor_ect: { name: 'Sensor de temperatura do motor (ECT)', sys: 'arrefecimento',
+    what: 'Sensor rosqueado perto da válvula termostática, encostado no líquido de arrefecimento.',
+    does: 'Informa a temperatura do motor à central (mistura, ventoinha e, em muitos carros, o ponteiro).',
+    fail: ['Ponteiro de temperatura errado ou parado', 'Ventoinha ligando sempre ou nunca', 'Partida difícil a frio e consumo alto', 'P0116, P0117, P0118'],
+    specs: ['ect_temp'] },
+  termostato: { name: 'Válvula termostática', sys: 'arrefecimento',
+    what: 'Válvula que abre com o calor, dentro da carcaça de saída de água do motor.',
+    does: 'Mantém a água circulando só no motor até ele aquecer. Depois libera a água para o radiador.',
+    fail: ['Travada aberta: o motor demora a esquentar, o ponteiro não sobe, consumo alto, P0128', 'Travada fechada: superaquecimento rápido (perigoso)'],
+    specs: ['termostato', 'termostato_abertura'] },
+  interruptor_oleo: { name: 'Interruptor de pressão do óleo (bulbo do óleo)', sys: 'lubrificacao',
+    what: 'Pequeno interruptor rosqueado no bloco, com um fio só.',
+    does: 'Acende a luz do óleo no painel quando a pressão do óleo fica baixa demais.',
+    fail: ['Luz do óleo acendendo sem motivo (bulbo com defeito ou fio encostando na lataria)', 'Vazamento de óleo pela rosca', 'Luz nunca acende ao ligar a chave (bulbo ou fio interrompido)'],
+    specs: ['oleo_interruptor', 'pressao_oleo'] },
+  filtro_oleo: { name: 'Filtro de óleo', sys: 'lubrificacao',
+    what: 'Cartucho rosqueado no bloco.',
+    does: 'Segura a sujeira do óleo. Tem uma válvula interna que mantém o óleo nas galerias quando o motor para.',
+    fail: ['Filtro de má qualidade ou modelo errado pode baixar a pressão (luz do óleo)', 'Vazamento pela borracha de vedação'],
+    specs: ['oleo'] },
+  carter: { name: 'Cárter', sys: 'lubrificacao', cover: true,
+    what: 'Bandeja embaixo do motor onde fica o óleo.',
+    does: 'É o reservatório. A bomba de óleo puxa o óleo daqui por um tubo com tela (o “pescador”).',
+    fail: ['Nível baixo: luz do óleo acende em curva, freada ou marcha lenta', 'Vazamento pela junta ou pelo bujão', 'Cárter amassado pode prejudicar o pescador'],
+    specs: ['oleo'] },
+  tampa_corrente: { name: 'Tampa da corrente de comando', sys: 'sincronismo', cover: true,
+    what: 'Tampa na lateral do motor, do lado do cilindro 1, que cobre a corrente.',
+    does: 'Protege a corrente e segura o óleo que a lubrifica.',
+    fail: ['Vazamento de óleo na lateral do motor', 'Barulho de corrente batendo (chiado metálico, pior ao ligar frio)'] },
+  corrente: { name: 'Corrente de comando e engrenagem do VVT', sys: 'sincronismo',
+    what: 'Corrente de metal que liga o virabrequim aos 2 eixos de comando. Na engrenagem da admissão fica o variador (VVT).',
+    does: 'Mantém válvulas e pistões sincronizados. O variador adianta ou atrasa o comando de admissão usando a pressão do óleo.',
+    fail: ['Corrente esticada (comum com muitos km ou troca de óleo atrasada): barulho ao ligar, P0011/P0012, P0016', 'Falha e falta de força'],
+    specs: ['vvt_parafuso'] },
+  ocv: { name: 'Solenoide do VVT (válvula OCV)', sys: 'sincronismo',
+    what: 'Válvula elétrica no cabeçote, do lado da corrente, com um conector de 2 fios.',
+    does: 'A central abre e fecha essa válvula para mandar óleo ao variador e mudar o tempo do comando de admissão.',
+    fail: ['Marcha lenta irregular ou motor apagando', 'Falta de força em média e alta rotação', 'P0010, P0011, P0012'],
+    specs: ['ocv_resist', 'vvt_parafuso'] },
+  ckp: { name: 'Sensor de rotação (CKP)', sys: 'sincronismo',
+    what: 'Sensor perto do virabrequim que lê uma roda dentada.',
+    does: 'Diz à central a rotação e a posição do motor. Sem ele o motor não pega.',
+    fail: ['Motor não pega ou apaga do nada (geralmente quente)', 'Conta-giros caindo a zero com o motor rodando', 'P0335'] },
+  cmp: { name: 'Sensor de fase (CMP)', sys: 'sincronismo',
+    what: 'Sensor no cabeçote que lê a posição do eixo de comando.',
+    does: 'Ajuda a central a saber qual cilindro está em compressão e a controlar o VVT.',
+    fail: ['Partida demorada', 'Falta de força, VVT desligado pela central', 'P0340'] },
+  coletor_escape: { name: 'Coletor de escape', sys: 'escape',
+    what: 'Tubos que recolhem os gases dos 4 cilindros, cobertos por um protetor de calor.',
+    does: 'Leva os gases quentes até o catalisador.',
+    fail: ['Rachadura ou junta queimada: barulho de “tec-tec” e leitura errada da sonda'] },
+  sonda_pre: { name: 'Sonda lambda pré-catalisador (sensor 1)', sys: 'escape',
+    what: 'Sensor rosqueado no escape, antes do catalisador.',
+    does: 'Mede o oxigênio que sobra na queima para a central corrigir a mistura em tempo real.',
+    fail: ['Consumo alto', 'Marcha lenta irregular', 'Códigos P0130–P0135'],
+    specs: ['lambda_tensao', 'lambda_aquecedor'] },
+  sonda_pos: { name: 'Sonda lambda pós-catalisador (sensor 2)', sys: 'escape',
+    what: 'Sensor rosqueado no escape, depois do catalisador.',
+    does: 'Confere se o catalisador está limpando os gases.',
+    fail: ['Normalmente não muda o comportamento do carro', 'Códigos P0136–P0141 e P0420'],
+    specs: ['lambda_pos', 'lambda_aquecedor'] },
+  catalisador: { name: 'Catalisador', sys: 'escape',
+    what: 'Peça do escapamento com uma colmeia cerâmica por dentro.',
+    does: 'Transforma gases tóxicos em gases menos nocivos.',
+    fail: ['P0420 (eficiência baixa)', 'Entupido: falta de força em velocidade, motor “amarrado”', 'Barulho de chocalho (cerâmica quebrada)', 'Cheiro de ovo podre'] },
+  alternador: { name: 'Alternador', sys: 'eletrico',
+    what: 'Gerador movido pela correia do motor.',
+    does: 'Recarrega a bateria e alimenta a parte elétrica com o motor ligado.',
+    fail: ['Luz da bateria acesa', 'Tensão baixa ou oscilando (luzes piscando, falhas estranhas)', 'P0560–P0563'],
+    specs: ['bateria'] },
+  bateria: { name: 'Bateria', sys: 'eletrico',
+    what: 'Bateria de 12 V.',
+    does: 'Dá a partida e estabiliza a tensão de toda a parte elétrica.',
+    fail: ['Partida fraca', 'Terminais com zinabre: mau contato e falhas que vão e voltam', 'P0560–P0563'],
+    specs: ['bateria'] },
+  ecu: { name: 'Central do motor (ECU / módulo)', sys: 'eletrico',
+    what: 'O computador do motor (Delphi neste carro), ligado ao chicote por conectores grandes. Posição no desenho é aproximada.',
+    does: 'Lê todos os sensores e comanda injetores, bobinas, borboleta e VVT.',
+    fail: ['Defeito real na central é raro: antes, descarte alimentação, terra e chicote', 'Falhas intermitentes por água ou zinabre no conector', 'Códigos de circuito em vários componentes ao mesmo tempo'] },
+  chicote: { name: 'Chicote elétrico e aterramentos', sys: 'eletrico',
+    what: 'Os fios e conectores que ligam sensores, bobinas e injetores à central, mais os cabos de terra (massa) do motor.',
+    does: 'Levam energia e sinais. Mau contato aqui imita defeito de peça e até de módulo.',
+    fail: ['Falhas que vão e voltam, piorando com vibração ou calor', 'Várias luzes no painel ao mesmo tempo', 'Códigos de “circuito” (baixo, alto ou aberto)'] },
+  vacuo: { name: 'Mangueiras de vácuo e respiro (PCV)', sys: 'ar',
+    what: 'Mangueiras de borracha ligadas ao coletor de admissão (respiro do motor, servo-freio etc.).',
+    does: 'Trabalham com o vácuo do motor. Rachadas ou soltas, deixam entrar ar que a central não mediu.',
+    fail: ['Mistura pobre (P0171)', 'Marcha lenta alta ou irregular (P0507)', 'Assobio e falha em marcha lenta'] },
+  bomba_dagua: { name: 'Bomba d’água', sys: 'arrefecimento',
+    what: 'Bomba na lateral do motor, movida pelo próprio motor.',
+    does: 'Faz o líquido de arrefecimento circular entre o motor e o radiador.',
+    fail: ['Vazamento ou gotejamento na lateral do motor', 'Ruído de rolamento', 'Superaquecimento'] },
+  radiador: { name: 'Radiador e ventoinha', sys: 'arrefecimento',
+    what: 'Na frente do carro (simplificado no desenho), com a mangueira que vem da termostática.',
+    does: 'Troca calor com o ar e esfria o líquido de arrefecimento.',
+    fail: ['Superaquecimento no trânsito (ventoinha)', 'Vazamento, nível de água baixando'] },
+  obd: { name: 'Conector de diagnóstico (OBD)', sys: 'eletrico',
+    inset: 'Fica DENTRO do carro, embaixo do painel, do lado do motorista (posição aproximada; confirme no seu carro).',
+    what: 'Tomada de 16 pinos onde se encaixa o adaptador ELM327 ou o scanner.',
+    does: 'Permite ler e apagar códigos e ver os dados do motor ao vivo.',
+    fail: ['Adaptador não liga: confira o fusível da tomada/acendedor e os pinos do conector'] },
+  bomba_combustivel: { name: 'Bomba e filtro de combustível', sys: 'combustivel',
+    inset: 'Fica dentro do tanque, embaixo do carro / banco traseiro (fora de escala no desenho; confirme no seu carro).',
+    what: 'Bomba elétrica submersa no tanque, com tela de filtragem; o filtro de combustível fica na linha ou junto da bomba.',
+    does: 'Manda combustível sob pressão até a flauta e os injetores.',
+    fail: ['Falta de força e engasgo em velocidade ou subida (pressão/vazão baixa)', 'Partida demorada', 'Zumbido alto vindo do tanque'],
+    specs: ['pressao_comb'] },
+  pedal: { name: 'Pedal do acelerador eletrônico', sys: 'ar',
+    inset: 'Fica dentro do carro, no assoalho do motorista.',
+    what: 'Pedal com dois sensores de posição.',
+    does: 'Informa à central o quanto você está pisando; ela então abre a borboleta.',
+    fail: ['Carro não acelera ou entra em modo de segurança', 'Códigos de pedal (P2120–P2138, como P2122) e às vezes P2135'],
+    specs: ['pedal_sinais', 'ref_5v'] },
+  interruptor_freio: { name: 'Interruptor do pedal de freio', sys: 'eletrico',
+    inset: 'Fica dentro do carro, preso no suporte dos pedais, encostado na haste do pedal de freio (posição aproximada; confirme no seu carro).',
+    what: 'Interruptor de plástico com um pino que encosta no pedal de freio. Em muitos carros tem dois contatos (A e B) dentro da mesma peça.',
+    does: 'Avisa a central que você pisou no freio e acende as luzes de freio. A central compara os dois contatos e usa o freio para cortar a aceleração quando os dois pedais são pisados juntos.',
+    fail: ['Luz de freio sempre acesa ou que não acende', 'P0504 (contatos A e B discordando)', 'Batente de borracha/plástico do pedal caído: o interruptor fica fora de posição', 'Em alguns carros, aceleração cortada ou potência limitada'] },
+  terra_ecu: { name: 'Terras (massa) da central e do motor', sys: 'eletrico',
+    what: 'Cabos e pontos parafusados na lataria e no motor que fecham o circuito da central, dos sensores e das bobinas. Posições no desenho são aproximadas; confirme no seu carro.',
+    does: 'Dão o “negativo” para tudo. Um terra frouxo ou com zinabre faz a central ver sinais errados em vários sensores ao mesmo tempo.',
+    fail: ['Vários códigos de circuito ao mesmo tempo (P0107, P2122, P0606…)', 'Falhas que vão e voltam com vibração, chuva ou calor', 'Luzes do painel oscilando'],
+    specs: ['queda_terra', 'bateria'] },
+  fusiveis: { name: 'Fusíveis e relé principal da injeção', sys: 'eletrico',
+    what: 'Caixa de fusíveis e relés. O relé principal alimenta a central, bicos e bobinas. O carro pode ter caixa no cofre e outra sob o painel; posição no desenho é aproximada. A tampa da caixa e o manual mostram qual é cada um.',
+    does: 'Protegem os circuitos e ligam a alimentação da central quando você liga a chave.',
+    fail: ['Fusível com mau contato ou terminal oxidado: falhas intermitentes e códigos da central (P0606, P0560–P0563)', 'Relé principal falhando: motor apaga do nada ou não pega', 'Fusível da luz de freio queimado: relacionado ao P0504'],
+    specs: ['bateria'] }
+};
+// 4 cilindros: numerados a partir do lado da corrente (cil. 1 = lado da corrente)
+for (var c = 1; c <= 4; c++) {
+  PARTS['bobina_' + c] = { name: 'Bobina do cilindro ' + c, sys: 'ignicao', cyl: c,
+    what: 'Bobina individual encaixada direto em cima da vela do cilindro ' + c + ' (cilindro 1 = lado da corrente).',
+    does: 'Transforma os 12 V da bateria em dezenas de milhares de volts para a vela soltar a faísca.',
+    fail: ['Engasgo no cilindro ' + c + ', pior acelerando ou subindo', 'Luz da injeção piscando', 'Código P030' + c] };
+  PARTS['vela_' + c] = { name: 'Vela do cilindro ' + c, sys: 'ignicao', cyl: c,
+    what: 'Rosqueada no cabeçote, embaixo da bobina ' + c + '.',
+    does: 'Solta a faísca que queima a mistura de ar e combustível.',
+    fail: ['Falha no cilindro ' + c, 'Partida difícil', 'Rosca do cabeçote danificada se apertada torta, com força demais ou com motor quente'],
+    specs: ['vela_torque'] };
+  PARTS['injetor_' + c] = { name: 'Bico injetor do cilindro ' + c, sys: 'combustivel', cyl: c,
+    what: 'Válvula elétrica que borrifa combustível no duto de admissão do cilindro ' + c + '.',
+    does: 'Abre por milésimos de segundo, comandada pela central, para dosar o combustível.',
+    fail: ['Falha em um cilindro só (entupido ou sem pulso elétrico)', 'Mistura rica e cheiro de combustível (pingando)', 'Consumo alto'],
+    specs: ['injetor_resist'] };
+}
+
+var NOTE_NEW_IGN = 'Se bobinas e velas são novas, priorize: conector/chicote, injetor, vazamento de vácuo, pressão de combustível, compressão/folga de válvulas e VVT. Peça nova também pode vir com defeito ou ser montada errada, mas é menos provável — o teste de troca de bobina resolve a dúvida sem gastar.';
+
+/* ---------- FAMÍLIAS: textos comuns; cada código pode sobrescrever ---------- */
+var FAMILIES = {
+  misfire_cyl: {
+    sev: 'alta', note: NOTE_NEW_IGN,
+    suspects: [
+      { p: 'chicote', why: 'Conector da bobina {c} ou do injetor {c} frouxo, oxidado ou com fio rompido.' },
+      { p: 'injetor_{c}', why: 'Entupido, travado ou sem pulso elétrico.' },
+      { p: 'vacuo', why: 'Entrada de ar falso perto do duto do cilindro {c}.' },
+      { p: 'bomba_combustivel', why: 'Pressão baixa costuma afetar mais um cilindro primeiro.' },
+      { p: 'cabecote', why: 'Compressão baixa ou folga de válvula fora no cilindro {c}.' },
+      { p: 'ocv', why: 'VVT travado causa falha, mas normalmente em mais de um cilindro.' },
+      { p: 'vela_{c}', why: 'Mesmo nova: confira modelo, aperto e se há óleo no poço da vela.' },
+      { p: 'bobina_{c}', why: 'Mesmo nova pode vir com defeito — confirme com o teste de troca.' }
+    ],
+    safety: ['piscando', 'frio', 'ignicao', 'combustivel', 'apagar'],
+    tools: ['App/scanner OBD (ELM327) com contador de falhas por cilindro', 'Chave de vela e torquímetro', 'Lanterna', 'Multímetro (opcional)', 'Medidor de compressão (ou mecânico)'],
+    steps: [
+      { t: 'No app, anote o código, os dados congelados (rotação, carga, temperatura) e veja se o contador de falhas aponta só o cilindro {c}.' },
+      { t: 'Motor frio e chave desligada: solte e reencaixe o conector da bobina {c}. A trava deve fazer “clique”. Procure pino esverdeado, óleo ou fio cortado.', part: 'bobina_{c}' },
+      { t: 'Faça o mesmo no conector do bico injetor {c}.', part: 'injetor_{c}' },
+      { t: 'TESTE DE TROCA: troque a bobina {c} de lugar com a bobina {v}. Apague os códigos, rode no mesmo trajeto. A falha foi para o cilindro {v}? Então é a bobina. Ficou no {c}? Não é a bobina.', part: 'bobina_{c}' },
+      { t: 'Tire a vela {c}: óleo no poço da vela ou na rosca indica vazamento da junta da tampa de válvulas. Confira se é o modelo certo e reaperte com 34 ± 4 N·m (manual), sempre com o motor frio.', part: 'vela_{c}', spec: 'vela_torque' },
+      { t: 'Com o motor em marcha lenta, encoste a ponta de uma chave de fenda comprida no bico {c} e o cabo no ouvido: deve ouvir um “tique” ritmado igual ao dos outros bicos. Sem tique = sem pulso (chicote/central) ou bico travado.', part: 'injetor_{c}' },
+      { t: 'Procure assobio de ar e mangueiras rachadas perto do coletor de admissão.', part: 'vacuo' },
+      { t: 'Medir compressão do cilindro {c} e comparar com os outros (manual: padrão 1500 kPa, mínimo 1200 kPa, diferença máxima 150 kPa).', part: 'cabecote', spec: 'compressao' },
+      { t: 'Se a compressão estiver baixa, o mecânico confere a folga de válvulas (frio: admissão 0,19–0,25 mm, escape 0,27–0,33 mm — manual).', part: 'cabecote', spec: 'folga' }
+    ],
+    results: [
+      { se: 'A falha mudou de cilindro junto com a bobina', entao: 'A bobina é a culpada, mesmo sendo nova. Acione a garantia.' },
+      { se: 'A falha sumiu depois de mexer no conector', entao: 'Era mau contato. Limpe com limpa-contatos e observe por alguns dias.' },
+      { se: 'Bico {c} sem “tique” ou diferente dos outros', entao: 'Bico travado ou sem comando elétrico: mecânico/eletricista testa o pulso e o bico.' },
+      { se: 'Compressão do {c} abaixo de 1200 kPa ou 150 kPa menor que os outros', entao: 'Problema interno (válvula, anéis ou junta). Não adianta trocar peça elétrica — leve ao mecânico.' }
+    ],
+    stop: ['A luz da injeção continua piscando: não rode, chame o guincho ou um mecânico.', 'Cheiro forte de combustível ou de queimado.', 'Rosca da vela espanando ou vela presa: pare para não danificar o cabeçote.', 'Compressão fora do padrão.'],
+    specs: ['vela_torque', 'compressao', 'folga', 'injetor_resist'],
+    related: ['P0300', 'P0171']
+  },
+  misfire_rand: {
+    sev: 'alta', note: NOTE_NEW_IGN,
+    suspects: [
+      { p: 'chicote', why: 'Mau contato geral: terra do motor, conector da central, conectores dos bicos.' },
+      { p: 'bomba_combustivel', why: 'Pressão ou vazão baixa (bomba fraca, filtro entupido) — falha aleatória, pior com carga.' },
+      { p: 'vacuo', why: 'Ar falso deixa a mistura pobre em todos os cilindros.' },
+      { p: ['injetor_1', 'injetor_2', 'injetor_3', 'injetor_4'], why: 'Bicos sujos ou com vazão desigual.' },
+      { p: 'ocv', why: 'VVT travado ou com resposta lenta (óleo sujo/nível baixo).' },
+      { p: 'cabecote', why: 'Compressão baixa ou folga de válvulas fora em mais de um cilindro.' },
+      { p: 'sensor_map', why: 'Leitura errada de ar = mistura errada.' },
+      { p: ['bobina_1', 'bobina_2', 'bobina_3', 'bobina_4'], why: 'Menos provável se são novas.' }
+    ],
+    safety: ['piscando', 'frio', 'ignicao', 'combustivel', 'apagar'],
+    tools: ['App/scanner OBD (ELM327)', 'Lanterna', 'Multímetro', 'Manômetro de combustível (mecânico)', 'Medidor de compressão (mecânico)'],
+    steps: [
+      { t: 'Anote os dados congelados e veja no app quais cilindros acumulam falha. Se um cilindro dominar, use o guia desse cilindro (P0301–P0304).' },
+      { t: 'Veja a correção de combustível (trim) com o motor quente em lenta e a 2500 rpm. Valores bem positivos (acima de +10%) indicam mistura pobre: ar falso ou combustível fraco.', spec: 'trims' },
+      { t: 'Confira bateria e cabos de terra: terminais apertados e limpos, cabo de massa do motor à lataria inteiro.', part: 'bateria', spec: 'bateria' },
+      { t: 'Inspecione o chicote: conectores dos 4 bicos, das 4 bobinas, do sensor MAP e da central bem encaixados, sem zinabre.', part: 'chicote' },
+      { t: 'Procure mangueiras de vácuo rachadas e assobios no coletor.', part: 'vacuo' },
+      { t: 'Pressão de combustível com manômetro (mecânico). Quando foi trocado o filtro de combustível?', part: 'bomba_combustivel', spec: 'pressao_comb' },
+      { t: 'Óleo no nível e limpo (15W40 — manual). Óleo velho prejudica o VVT.', part: 'ocv', spec: 'oleo' },
+      { t: 'Teste de compressão nos 4 cilindros.', part: 'cabecote', spec: 'compressao' }
+    ],
+    results: [
+      { se: 'Trim muito positivo que melhora acelerando', entao: 'Ar falso (vácuo) é o mais provável.' },
+      { se: 'Trim muito positivo que piora acelerando ou com carga', entao: 'Falta combustível: bomba, filtro ou regulador.' },
+      { se: 'Tensão da bateria oscilando ou terminais ruins', entao: 'Corrija a parte elétrica primeiro; falhas aleatórias podem sumir.' },
+      { se: 'Compressão desigual', entao: 'Problema mecânico: mecânico.' }
+    ],
+    stop: ['Luz da injeção piscando sem parar.', 'Cheiro de combustível no cofre.', 'Motor perdendo força de forma perigosa na estrada.'],
+    specs: ['trims', 'pressao_comb', 'compressao', 'folga', 'bateria'],
+    related: ['P0301', 'P0302', 'P0303', 'P0304', 'P0171']
+  },
+  mistura: {
+    sev: 'media',
+    safety: ['frio', 'combustivel', 'apagar'],
+    tools: ['App/scanner OBD (ELM327) com dados ao vivo', 'Lanterna', 'Manômetro de combustível (mecânico)'],
+    steps: [
+      { t: 'No app, veja a correção curta e longa de combustível (trim) em lenta e a 2500 rpm com motor quente.', spec: 'trims' },
+      { t: 'Inspecione mangueiras de vácuo, o respiro do motor (PCV) e a junta do coletor de admissão.', part: 'vacuo' },
+      { t: 'Veja se a tampa de óleo e a vareta estão bem fechadas (também são entradas de ar falso).', part: 'tampa_valvulas' },
+      { t: 'Confira o sensor MAP/IAT: conector e leitura em lenta.', part: 'sensor_map', spec: 'map_lenta' },
+      { t: 'Veja a sonda pré: deve oscilar com motor quente.', part: 'sonda_pre', spec: 'lambda_tensao' },
+      { t: 'Pressão de combustível (mecânico).', part: 'bomba_combustivel', spec: 'pressao_comb' },
+      { t: 'Procure vazamento no coletor de escape antes da sonda (barulho “tec-tec” com motor frio).', part: 'coletor_escape' }
+    ],
+    results: [
+      { se: 'Trim volta ao normal quando você aperta/tampa uma mangueira', entao: 'Achou o vazamento de vácuo.' },
+      { se: 'Pressão de combustível abaixo do esperado', entao: 'Bomba, filtro ou regulador.' },
+      { se: 'Sonda pré parada em um valor', entao: 'Sonda com defeito ou vazamento no escape enganando a leitura.' }
+    ],
+    stop: ['Cheiro de combustível no cofre ou embaixo do carro.', 'Falha de combustão junto (luz piscando).'],
+    specs: ['trims', 'map_lenta', 'pressao_comb', 'lambda_tensao']
+  },
+  termostato: {
+    sev: 'baixa',
+    suspects: [
+      { p: 'termostato', why: 'Travada aberta: a água vai direto para o radiador e o motor não aquece.' },
+      { p: 'sensor_ect', why: 'Sensor lendo menos que a temperatura real.' },
+      { p: 'chicote', why: 'Conector do sensor oxidado.' },
+      { p: 'radiador', why: 'Ventoinha ligada direto (relé grudado) esfria demais.' }
+    ],
+    safety: ['radiador', 'girando', 'frio'],
+    tools: ['App/scanner OBD com temperatura do motor ao vivo', 'Termômetro infravermelho (opcional)'],
+    steps: [
+      { t: 'Com motor frio, ligue e acompanhe no app a temperatura do motor (ECT). Anote quanto tempo leva para chegar a ~85 °C.', part: 'sensor_ect', spec: 'ect_temp' },
+      { t: 'Nos primeiros minutos, toque com cuidado na mangueira grossa de cima do radiador: ela deve ficar FRIA até o motor aquecer. Se esquentar logo no começo, a termostática está aberta.', part: 'termostato' },
+      { t: 'Veja se a ventoinha está girando com o motor frio (não deveria).', part: 'radiador' },
+      { t: 'Compare o app com o ponteiro do painel: se o app mostra 90 °C e o ponteiro não sobe, o problema é painel/fio, não a termostática.', part: 'sensor_ect' },
+      { t: 'Troca da termostática (código 1041200GG010 — manual) e sangria do sistema: serviço simples para mecânico.', part: 'termostato', spec: 'termostato' }
+    ],
+    results: [
+      { se: 'ECT demora mais de 15–20 min para passar de 70 °C rodando', entao: 'Termostática travada aberta (mais provável).' },
+      { se: 'ECT mostra -40 °C ou 130 °C parado', entao: 'Sensor ou fio: veja P0117/P0118.' },
+      { se: 'App normal, ponteiro parado', entao: 'Painel ou sensor/fio do ponteiro.' }
+    ],
+    stop: ['Ponteiro sobe até o vermelho ou sai vapor: desligue e não abra o reservatório.', 'Nível de água baixando sem vazamento visível (pode ser junta do cabeçote).'],
+    specs: ['termostato', 'termostato_abertura', 'ect_temp']
+  },
+  ect: {
+    sev: 'media',
+    suspects: [
+      { p: 'sensor_ect', why: 'Sensor com defeito.' },
+      { p: 'chicote', why: 'Fio rompido, em curto ou conector oxidado.' },
+      { p: 'termostato', why: 'Se o motor realmente não aquece, a leitura “parece” errada.' },
+      { p: 'ecu', why: 'Raro: só depois de descartar sensor e fiação.' }
+    ],
+    safety: ['radiador', 'frio', 'ignicao', 'fios'],
+    tools: ['App/scanner OBD', 'Multímetro', 'Limpa-contatos'],
+    steps: [
+      { t: 'Com motor frio (parado há horas), compare no app a temperatura do motor (ECT) com a do ar (IAT): devem ser parecidas.', part: 'sensor_ect' },
+      { t: 'Chave desligada: solte o conector do sensor ECT, veja pinos e trava. Limpe e reencaixe.', part: 'sensor_ect' },
+      { t: 'Siga o fio até onde der procurando atrito ou derretimento perto do escape.', part: 'chicote' },
+      { t: 'Com o motor ligado, a leitura deve subir aos poucos, sem saltos.', spec: 'ect_temp' }
+    ],
+    results: [
+      { se: 'Mostra -40 °C', entao: 'Circuito aberto (fio rompido ou conector solto) — típico de P0118.' },
+      { se: 'Mostra 120 °C ou mais com motor frio', entao: 'Curto (fio encostando na massa) ou sensor em curto — típico de P0117.' },
+      { se: 'Valor plausível mas sobe devagar demais', entao: 'Termostática aberta ou sensor lento — veja P0128.' }
+    ],
+    stop: ['Ventoinha não liga e o motor esquenta.', 'Sinais de superaquecimento.'],
+    specs: ['ect_temp'],
+    related: ['P0128']
+  },
+  vvt: {
+    sev: 'media',
+    suspects: [
+      { p: 'ocv', why: 'Solenoide travado, com tela suja ou bobina interna aberta.' },
+      { p: 'chicote', why: 'Conector do OCV frouxo, fio rompido.' },
+      { p: 'carter', why: 'Óleo baixo, velho ou de viscosidade errada (o VVT funciona com pressão de óleo).' },
+      { p: 'corrente', why: 'Corrente esticada ou variador (engrenagem VVT) com defeito.' },
+      { p: 'ecu', why: 'Raro.' }
+    ],
+    safety: ['frio', 'ignicao', 'fios', 'apagar'],
+    tools: ['App/scanner OBD', 'Multímetro', 'Lanterna'],
+    steps: [
+      { t: 'Confira nível e estado do óleo na vareta (óleo 15W40 — manual). Óleo preto/grosso ou troca atrasada: troque óleo e filtro primeiro.', part: 'carter', spec: 'oleo' },
+      { t: 'Chave desligada: inspecione e reencaixe o conector do solenoide do VVT (OCV).', part: 'ocv' },
+      { t: 'Meça a resistência do OCV nos 2 pinos do solenoide (valor genérico: 6–12 Ω, confirmar no manual).', part: 'ocv', spec: 'ocv_resist' },
+      { t: 'Escute o motor ao ligar frio: chiado/batida metálica nos primeiros segundos sugere corrente esticada.', part: 'corrente' },
+      { t: 'Se precisar remover o OCV ou o variador: serviço de mecânico. Parafuso da engrenagem do VVT: 64,5 ± 5,5 N·m (manual).', part: 'corrente', spec: 'vvt_parafuso' }
+    ],
+    results: [
+      { se: 'Resistência infinita ou zero', entao: 'OCV com defeito.' },
+      { se: 'OCV ok, óleo velho', entao: 'Troque óleo e filtro, apague e observe.' },
+      { se: 'Código volta com óleo novo e OCV ok', entao: 'Corrente esticada ou variador — mecânico.' }
+    ],
+    stop: ['Barulho metálico forte de corrente.', 'Luz do óleo acesa junto.', 'Motor perdendo força bruscamente.'],
+    specs: ['ocv_resist', 'vvt_parafuso', 'oleo'],
+    related: ['P0340', 'P0335']
+  },
+  rotacao: {
+    sev: 'alta',
+    safety: ['frio', 'girando', 'ignicao', 'fios', 'elevar'],
+    tools: ['App/scanner OBD', 'Multímetro', 'Lanterna'],
+    steps: [
+      { t: 'Veja no app em que condição o código apareceu (partida, quente, em movimento).' },
+      { t: 'Chave desligada: inspecione o conector do sensor (trava, pinos, óleo dentro).', part: '{sid}' },
+      { t: 'Siga o fio procurando atrito na correia, no escape ou em suportes.', part: 'chicote' },
+      { t: 'Remova o sensor e veja se a ponta tem limalha ou batida. Limpe e reinstale.', part: '{sid}' },
+      { t: 'Se o código voltar com sensor e fio ok: o mecânico confere o sincronismo da corrente.', part: 'corrente' }
+    ],
+    results: [
+      { se: 'Conector com óleo ou zinabre', entao: 'Limpe, troque o retentor se o óleo vier do sensor, e teste de novo.' },
+      { se: 'Fio rompido', entao: 'Reparo com emenda soldada e isolada.' },
+      { se: 'Tudo ok e o código volta', entao: 'Sensor (peça de baixo custo) ou sincronismo — mecânico.' }
+    ],
+    stop: ['O motor apaga andando: perigo no trânsito, use guincho.', 'Motor não pega.'],
+    specs: []
+  },
+  tps: {
+    sev: 'media',
+    suspects: [
+      { p: 'corpo_borboleta', why: 'Sensores de posição (TPS) internos gastos ou borboleta suja.' },
+      { p: 'chicote', why: 'Conector do corpo de borboleta com mau contato.' },
+      { p: 'pedal', why: 'O pedal também tem sensores e pode gerar códigos parecidos.' },
+      { p: 'ecu', why: 'Raro: alimentação de 5 V dos sensores.' }
+    ],
+    safety: ['borboleta', 'ignicao', 'bateria', 'fios', 'apagar'],
+    tools: ['App/scanner OBD com dados ao vivo', 'Limpa-TBI (spray próprio para corpo de borboleta)', 'Pano macio', 'Multímetro'],
+    steps: [
+      { t: 'No app, com a chave ligada e motor desligado, pise devagar no acelerador e veja TPS 1 e 2: devem subir suavemente, sem saltos.', part: 'corpo_borboleta', spec: 'tps' },
+      { t: 'Chave desligada: solte o conector do corpo de borboleta, procure pinos tortos ou zinabre, limpe e reencaixe.', part: 'corpo_borboleta' },
+      { t: 'Com a chave desligada (e de preferência bateria desconectada), limpe a borboleta com spray próprio e pano. Não force a borboleta.', part: 'corpo_borboleta' },
+      { t: 'Depois de limpar ou desligar a bateria, a central pode precisar reaprender a marcha lenta. Procedimento: valor genérico, confirmar no manual.', part: 'ecu' }
+    ],
+    results: [
+      { se: 'Sinal TPS com salto em um ponto', entao: 'Trilha gasta no sensor: geralmente troca o corpo de borboleta.' },
+      { se: 'Sumiu depois de limpar o conector', entao: 'Mau contato.' },
+      { se: 'Código volta com tudo ok', entao: 'Testar fiação e alimentação de 5 V (eletricista).' }
+    ],
+    stop: ['O carro entra em modo de segurança e não acelera: rode só o necessário até o mecânico.', 'Aceleração sozinha ou travada: desligue o motor em local seguro.'],
+    specs: ['tps', 'lenta'],
+    related: ['P0505', 'P0506', 'P0507']
+  },
+  lambda: {
+    sev: 'baixa',
+    safety: ['frio', 'elevar', 'ignicao', 'fios', 'apagar'],
+    tools: ['App/scanner OBD com gráfico da sonda', 'Multímetro', 'Chave de sonda (se for trocar)', 'Lanterna'],
+    steps: [
+      { t: 'Motor bem quente: veja no app o sinal da sonda {s}.', part: '{sid}', spec: '{sspec}' },
+      { t: 'Chave desligada e motor frio: siga o fio da sonda até o conector, procure fio derretido ou encostando no escape.', part: '{sid}' },
+      { t: 'Procure vazamento no escape antes da sonda (barulho “tec-tec” com motor frio, fuligem na junta).', part: 'coletor_escape' },
+      { t: 'Aquecedor: meça a resistência entre os 2 fios de mesma cor do lado da sonda (valor genérico, confirmar no manual).', part: '{sid}', spec: 'lambda_aquecedor' },
+      { t: 'Se trocar a sonda, use peça com o mesmo conector; aperto: valor genérico, confirmar no manual. Apague os códigos e rode alguns dias.', part: '{sid}' }
+    ],
+    results: [
+      { se: 'Sinal parado em um valor com motor quente', entao: 'Sonda morta ou circuito aberto.' },
+      { se: 'Aquecedor com resistência infinita', entao: 'Aquecedor queimado: troque a sonda.' },
+      { se: 'Sinal ok, mas código volta', entao: 'Vazamento no escape ou mistura errada — veja P0171/P0172.' }
+    ],
+    stop: ['Rosca da sonda presa: não force, mecânico usa calor e ferramenta própria.', 'Cheiro de gás de escape dentro do carro.'],
+    specs: ['lambda_tensao', 'lambda_pos', 'lambda_aquecedor'],
+    related: ['P0171', 'P0172', 'P0420']
+  },
+  cat: {
+    sev: 'media',
+    suspects: [
+      { p: 'catalisador', why: 'Catalisador gasto ou derretido por falhas de combustão anteriores.' },
+      { p: 'sonda_pos', why: 'Sonda pós com defeito pode simular catalisador ruim.' },
+      { p: 'coletor_escape', why: 'Vazamento no escape engana as sondas.' },
+      { p: 'chicote', why: 'Falha de combustão não resolvida (conector de bobina/bico) destrói até um catalisador novo.' }
+    ],
+    safety: ['frio', 'elevar', 'piscando', 'apagar'],
+    tools: ['App/scanner OBD com gráfico das duas sondas', 'Lanterna'],
+    steps: [
+      { t: 'PRIMEIRO resolva qualquer falha de combustão (P0300–P0304) e mistura (P0171/P0172). Trocar catalisador antes disso joga dinheiro fora.' },
+      { t: 'Motor quente: compare sonda pré e pós no app. A pós deve ficar mais estável; se ela “copia” a pré, o catalisador não está trabalhando.', part: 'sonda_pos', spec: 'lambda_pos' },
+      { t: 'Procure vazamentos no coletor e no tubo antes da sonda pós.', part: 'coletor_escape' },
+      { t: 'Batidas leves com a mão no catalisador frio: chocalho = colmeia quebrada.', part: 'catalisador' }
+    ],
+    results: [
+      { se: 'Sonda pós copia a pré e não há vazamento', entao: 'Catalisador gasto.' },
+      { se: 'Sonda pós parada/morta', entao: 'Troque a sonda pós primeiro (mais barato).' },
+      { se: 'Falta de força em velocidade + chocalho', entao: 'Catalisador entupido/quebrado — mecânico mede contrapressão.' }
+    ],
+    stop: ['Catalisador ficando vermelho ou cheiro de queimado.', 'Luz piscando.'],
+    specs: ['lambda_tensao', 'lambda_pos'],
+    related: ['P0300', 'P0137', 'P0140']
+  },
+  oleo_sensor: {
+    sev: 'alta',
+    note: 'Este motor usa um interruptor (bulbo) de pressão do óleo, de um fio, que liga a luz do painel. Códigos P0520–P0524 podem não ser registrados por esta central; se aparecerem, trate como alerta real e confira a pressão com manômetro antes de qualquer coisa.',
+    suspects: [
+      { p: 'carter', why: 'Nível baixo ou óleo errado.' },
+      { p: 'interruptor_oleo', why: 'Bulbo com defeito ou vazando.' },
+      { p: 'chicote', why: 'Fio do bulbo encostando na lataria ou rompido.' },
+      { p: 'filtro_oleo', why: 'Filtro errado ou de má qualidade.' },
+      { p: 'bloco', why: 'Pressão realmente baixa (bomba de óleo, pescador, desgaste interno).' }
+    ],
+    safety: ['oleo', 'frio', 'girando'],
+    tools: ['Vareta de óleo e pano', 'Manômetro mecânico de óleo com adaptador R1/8 (mecânico)', 'Multímetro'],
+    steps: [
+      { t: 'Carro no plano, motor parado há 5 min: confira o nível na vareta. Óleo indicado: 15W40 (manual).', part: 'carter', spec: 'oleo' },
+      { t: 'Veja o fio do bulbo: preso, sem atrito, conector firme.', part: 'interruptor_oleo' },
+      { t: 'Mecânico troca o bulbo por um manômetro: pressão em lenta com motor quente deve ser acima de 100 kPa (referência).', part: 'interruptor_oleo', spec: 'pressao_oleo' },
+      { t: 'Ao recolocar ou trocar o bulbo: rosca R1/8, aperto 10 ± 2 N·m (manual).', part: 'interruptor_oleo', spec: 'oleo_interruptor' }
+    ],
+    results: [
+      { se: 'Pressão no manômetro normal', entao: 'Bulbo ou fio: troque o bulbo (peça barata).' },
+      { se: 'Pressão baixa', entao: 'Não rode. Mecânico verifica bomba de óleo, pescador e desgaste.' }
+    ],
+    stop: ['Luz do óleo acesa andando.', 'Barulho de batida no motor.', 'Manômetro abaixo da referência.'],
+    specs: ['pressao_oleo', 'oleo_interruptor', 'oleo'],
+    related: ['SINT_OLEO_LENTA']
+  },
+  tensao: {
+    sev: 'media',
+    suspects: [
+      { p: 'bateria', why: 'Bateria fraca ou terminais oxidados/frouxos.' },
+      { p: 'alternador', why: 'Regulador de tensão ou alternador com defeito.' },
+      { p: 'chicote', why: 'Cabo de terra do motor/lataria ou fusível principal com mau contato.' },
+      { p: 'ecu', why: 'Alimentação ou terra da central — raro defeito da própria central.' }
+    ],
+    safety: ['bateria', 'girando', 'ignicao'],
+    tools: ['Multímetro', 'Escova de aço e chave para terminais', 'App/scanner OBD (tensão do módulo)'],
+    steps: [
+      { t: 'Motor desligado há 1 h: meça a tensão da bateria (valor genérico de referência).', part: 'bateria', spec: 'bateria' },
+      { t: 'Motor ligado, faróis e ventilação ligados: meça de novo e compare com a tensão que o app mostra.', part: 'alternador', spec: 'bateria' },
+      { t: 'Limpe e aperte os terminais da bateria e o cabo de terra do motor.', part: 'bateria' },
+      { t: 'Se a tensão oscila ou passa do limite, teste o alternador em autoelétrica.', part: 'alternador' }
+    ],
+    results: [
+      { se: 'Abaixo de ~13,5 V ligado', entao: 'Alternador não carrega (ou correia patinando).' },
+      { se: 'Acima de ~14,7 V ligado', entao: 'Regulador do alternador com defeito: pode estragar bateria e módulos.' },
+      { se: 'Diferença grande entre multímetro e app', entao: 'Perda na fiação/terra até a central.' }
+    ],
+    stop: ['Cheiro de bateria (ovo podre) ou bateria estufada.', 'Tensão acima de 15 V.', 'Luzes do painel apagando andando.'],
+    specs: ['bateria'],
+    related: ['SINT_INJ_60', 'SINT_OLEO_LENTA']
+  },
+  lenta: {
+    sev: 'baixa',
+    suspects: [
+      { p: 'corpo_borboleta', why: 'Borboleta suja ou sem reaprendizado.' },
+      { p: 'vacuo', why: 'Ar falso (marcha lenta alta).' },
+      { p: 'chicote', why: 'Conector do corpo de borboleta.' },
+      { p: 'sensor_ect', why: 'Leitura de temperatura errada muda a lenta.' }
+    ],
+    safety: ['borboleta', 'girando', 'apagar'],
+    tools: ['App/scanner OBD', 'Limpa-TBI', 'Lanterna'],
+    steps: [
+      { t: 'Motor quente, sem acessórios: veja a rotação de lenta no app.', spec: 'lenta' },
+      { t: 'Procure assobios e mangueiras soltas.', part: 'vacuo' },
+      { t: 'Limpe o corpo de borboleta (chave desligada) e faça o reaprendizado (confirmar procedimento no manual).', part: 'corpo_borboleta' },
+      { t: 'Confira a temperatura do motor no app (sensor ECT).', part: 'sensor_ect', spec: 'ect_temp' }
+    ],
+    results: [
+      { se: 'Lenta alta + trim positivo', entao: 'Ar falso.' },
+      { se: 'Lenta baixa/apagando + borboleta suja', entao: 'Limpeza e reaprendizado.' }
+    ],
+    stop: ['Motor apagando em cruzamentos (perigo).'],
+    specs: ['lenta', 'tps']
+  },
+  ref5v: {
+    sev: 'media',
+    note: '“Sinal baixo” quase sempre é circuito (referência de 5 V, terra ou conector), não o sensor. Se aparecerem vários códigos de “sinal baixo” juntos, siga o guia de sintoma “Vários códigos de sensores com sinal baixo”: o defeito costuma ser comum a todos.',
+    safety: ['ignicao', 'fios', 'central', 'bateria', 'apagar'],
+    tools: ['App/scanner OBD com dados ao vivo', 'Multímetro', 'Pontas finas para medir por trás do conector', 'Limpa-contatos', 'Lanterna'],
+    results: [
+      { se: 'Sem os ~5 V na referência do conector', entao: 'O problema está antes do sensor: fio, terra ou outro sensor em curto puxando a referência. Veja o guia de vários códigos de sinal baixo.' },
+      { se: 'Referência e terra ok, sinal baixo com o sensor ligado', entao: 'Sensor com defeito ou fio de sinal em curto com a massa.' },
+      { se: 'O código sumiu depois de limpar e reencaixar o conector', entao: 'Era mau contato: observe por alguns dias.' }
+    ],
+    related: ['SINT_5V', 'P0606']
+  },
+  etc_efeito: {
+    sev: 'alta',
+    note: 'Este código é um EFEITO, não a causa: a central limitou ou cortou a aceleração porque viu outro problema. Trocar corpo de borboleta ou pedal só por causa dele costuma não resolver. Procure os códigos que vieram junto (P2135, P0120–P0123, P2122, P0606, P0560–P0563, P0504) e trate-os primeiro.',
+    suspects: [
+      { p: 'corpo_borboleta', why: 'Sensores de posição (TPS) ou motorzinho da borboleta: se vier com P2135 ou P0120–P0123.' },
+      { p: 'pedal', why: 'Sensores do pedal: se vier com P2120–P2138 (como P2122).' },
+      { p: 'chicote', why: 'Conectores do corpo de borboleta e do pedal, e a referência de 5 V comum aos dois.' },
+      { p: 'terra_ecu', why: 'Terra ruim distorce os sinais do pedal e da borboleta ao mesmo tempo.' },
+      { p: 'bateria', why: 'Tensão baixa ou oscilando (P0562) faz a central proteger a borboleta.' },
+      { p: 'interruptor_freio', why: 'Em alguns carros, freio e acelerador discordando (P0504) também limitam a potência.' },
+      { p: 'ecu', why: 'Raro: só depois de descartar todos os anteriores (veja P0606).' }
+    ],
+    safety: ['potencia', 'borboleta', 'ignicao', 'fios', 'apagar'],
+    tools: ['App/scanner OBD (ler TODOS os códigos e os dados congelados)', 'Multímetro', 'Limpa-contatos', 'Lanterna'],
+    steps: [
+      { t: 'No app, leia todos os códigos, inclusive pendentes, e salve os dados congelados ANTES de apagar. Anote quais vieram junto: eles apontam a causa.' },
+      { t: 'Bateria e alternador: meça a tensão parado e com o motor ligado. Tensão baixa ou oscilando pode causar este código sozinha.', part: 'bateria', spec: 'bateria' },
+      { t: 'Chave desligada: solte, inspecione e reencaixe o conector do corpo de borboleta (pinos tortos, zinabre, trava quebrada).', part: 'corpo_borboleta' },
+      { t: 'Faça o mesmo no conector do pedal do acelerador.', part: 'pedal' },
+      { t: 'No app, com a chave ligada e motor desligado, pise devagar no acelerador: TPS e sensores do pedal devem subir suavemente, sem saltos.', part: 'pedal', spec: 'pedal_sinais' },
+      { t: 'Confira as luzes de freio com um ajudante e o batente do pedal de freio.', part: 'interruptor_freio' },
+      { t: 'Confira os terras da central e do motor: apertados, sem zinabre.', part: 'terra_ecu', spec: 'queda_terra' }
+    ],
+    results: [
+      { se: 'Veio junto com P2135 ou P0120–P0123', entao: 'Siga o guia da borboleta: a causa está lá.' },
+      { se: 'Veio junto com P2122 ou outro código de pedal', entao: 'Siga o guia do pedal.' },
+      { se: 'Veio junto com P0562/P0560 ou tensão ruim no multímetro', entao: 'Resolva bateria, alternador e terras primeiro.' },
+      { se: 'Apareceu sozinho, uma vez, e não voltou', entao: 'Pode ter sido um mau contato momentâneo: limpe os conectores e observe.' }
+    ],
+    stop: ['O carro perde aceleração no trânsito ou na estrada: pare em local seguro.', 'O motor apaga sozinho (desligamento forçado).', 'Acelerador travado ou acelerando sozinho: desligue o motor em local seguro.'],
+    specs: ['tps', 'pedal_sinais', 'bateria', 'queda_terra'],
+    related: ['P2135', 'P0120', 'P0121', 'P0122', 'P0123', 'P2122', 'P0606', 'P0562', 'P0504']
+  },
+  central: {
+    sev: 'media',
+    safety: ['bateria', 'central', 'ignicao', 'fios', 'apagar'],
+    tools: ['Multímetro', 'App/scanner OBD (tensão do módulo)', 'Escova de aço e chave para terminais', 'Limpa-contatos', 'Lanterna'],
+    results: [
+      { se: 'Tensão baixa, terminal frouxo ou terra com zinabre', entao: 'Corrija e apague o código: na maioria das vezes ele não volta.' },
+      { se: 'Água ou zinabre no conector da central', entao: 'Limpeza profissional do conector e investigação de por onde entra a água.' },
+      { se: 'Alimentação e terras ok e o código volta sempre', entao: 'Só então suspeite da central: especialista em módulos testa e, se for o caso, atualiza o programa ou repara. Não troque a central sem esse teste.' }
+    ],
+    specs: ['bateria', 'queda_terra'],
+    related: ['P0560', 'P0562', 'SINT_5V']
+  }
+};
+
+/* ---------- CÓDIGOS ---------- */
+var DTCS = {
+  P0300: { fam: 'misfire_rand', title: 'Falha de combustão aleatória / em vários cilindros',
+    plain: 'A central percebeu que a queima está falhando, em mais de um cilindro ou sem padrão.' }
+};
+var VIZ = { 1: 2, 2: 1, 3: 4, 4: 3 };
+for (var k = 1; k <= 4; k++) {
+  DTCS['P030' + k] = { fam: 'misfire_cyl', vars: { c: String(k), v: String(VIZ[k]) },
+    title: 'Falha de combustão no cilindro ' + k,
+    plain: 'O cilindro ' + k + ' (contando a partir do lado da corrente) está falhando na queima.' };
+}
+Object.assign(DTCS, {
+  P0171: { fam: 'mistura', title: 'Mistura pobre (pouco combustível ou ar demais)',
+    plain: 'A central precisou adicionar muito combustível para compensar. Normalmente é ar entrando sem ser medido ou combustível chegando fraco.',
+    suspects: [
+      { p: 'vacuo', why: 'Mangueira rachada ou solta, respiro (PCV).' },
+      { p: 'coletor_admissao', why: 'Junta do coletor ou do corpo de borboleta.' },
+      { p: 'bomba_combustivel', why: 'Bomba fraca ou filtro de combustível entupido.' },
+      { p: 'sensor_map', why: 'Leitura de ar errada.' },
+      { p: ['injetor_1', 'injetor_2', 'injetor_3', 'injetor_4'], why: 'Bicos entupidos.' },
+      { p: 'sonda_pre', why: 'Sonda lendo errado ou vazamento de escape antes dela.' }
+    ], related: ['P0300', 'P0507'] },
+  P0172: { fam: 'mistura', title: 'Mistura rica (combustível demais)',
+    plain: 'A central está tirando combustível para compensar. Algo está mandando combustível a mais ou a leitura de ar/oxigênio está errada.',
+    suspects: [
+      { p: ['injetor_1', 'injetor_2', 'injetor_3', 'injetor_4'], why: 'Bico pingando ou vazando.' },
+      { p: 'bomba_combustivel', why: 'Pressão de combustível alta (regulador).' },
+      { p: 'sensor_map', why: 'Leitura de ar errada.' },
+      { p: 'sensor_ect', why: 'Sensor “achando” que o motor está frio.' },
+      { p: 'sonda_pre', why: 'Sonda com leitura baixa falsa.' },
+      { p: 'carter', why: 'Óleo contaminado com combustível (cheiro de gasolina na vareta).' }
+    ], related: ['P0132', 'P0420'] },
+  P0128: { fam: 'termostato', title: 'Motor não atinge a temperatura correta (termostática)',
+    plain: 'O motor está demorando demais para esquentar. Quase sempre é a válvula termostática travada aberta.', related: ['P0116', 'SINT_TEMP'] },
+  P0116: { fam: 'ect', title: 'Sensor de temperatura do motor: leitura fora do esperado',
+    plain: 'A temperatura informada pelo sensor não combina com o que a central esperava (por exemplo, não muda como deveria).' },
+  P0117: { fam: 'ect', title: 'Sensor de temperatura do motor: sinal baixo',
+    plain: 'O sinal está baixo demais — a central “vê” o motor muito quente. Costuma ser fio encostando na massa ou sensor em curto.' },
+  P0118: { fam: 'ect', title: 'Sensor de temperatura do motor: sinal alto',
+    plain: 'O sinal está alto demais — a central “vê” o motor muito frio (−40 °C). Costuma ser conector solto ou fio rompido.' },
+  P0010: { fam: 'vvt', title: 'Circuito do solenoide do VVT (admissão)',
+    plain: 'Problema ELÉTRICO no solenoide do VVT (OCV): fio, conector ou a bobina do solenoide.',
+    suspects: [
+      { p: 'ocv', why: 'Bobina interna do solenoide aberta ou em curto.' },
+      { p: 'chicote', why: 'Conector ou fio do OCV.' },
+      { p: 'ecu', why: 'Raro.' }
+    ] },
+  P0011: { fam: 'vvt', title: 'VVT da admissão: comando adiantado demais / desempenho',
+    plain: 'O comando de admissão não está na posição que a central pediu (adiantado). Geralmente óleo, solenoide ou corrente.' },
+  P0012: { fam: 'vvt', title: 'VVT da admissão: comando atrasado demais',
+    plain: 'O comando de admissão ficou mais atrasado do que a central pediu. Geralmente óleo, solenoide travado ou corrente.' },
+  P0013: { fam: 'vvt', title: 'Circuito do VVT do comando de ESCAPE',
+    plain: 'Atenção: neste motor o VVT é só na admissão. Um código de VVT de escape é incomum — confirme com outro scanner/app. Se repetir, verifique primeiro o chicote e o solenoide da admissão.',
+    suspects: [
+      { p: 'chicote', why: 'Leitura confusa de circuito: confira conectores próximos ao OCV.' },
+      { p: 'ocv', why: 'Único solenoide de VVT deste motor.' },
+      { p: 'ecu', why: 'Código genérico/possível leitura incorreta.' }
+    ] },
+  P0014: { fam: 'vvt', title: 'VVT do comando de ESCAPE: adiantado demais',
+    plain: 'Atenção: neste motor o VVT é só na admissão. Confirme o código com outro scanner; se repetir, trate como problema de sincronismo (óleo, OCV, corrente).',
+    suspects: [
+      { p: 'corrente', why: 'Sincronismo fora (corrente esticada).' },
+      { p: 'ocv', why: 'Único solenoide de VVT deste motor.' },
+      { p: 'carter', why: 'Óleo baixo ou velho.' }
+    ] },
+  P0335: { fam: 'rotacao', vars: { sid: 'ckp' }, title: 'Sensor de rotação (CKP): circuito',
+    plain: 'A central não está recebendo direito o sinal de rotação do motor. Pode fazer o motor não pegar ou apagar.',
+    suspects: [
+      { p: 'ckp', why: 'Sensor com defeito (comum falhar quente).' },
+      { p: 'chicote', why: 'Fio do sensor raspando, conector com óleo.' },
+      { p: 'bloco', why: 'Roda dentada do virabrequim danificada (raro).' },
+      { p: 'ecu', why: 'Raro.' }
+    ], related: ['P0340'] },
+  P0340: { fam: 'rotacao', vars: { sid: 'cmp' }, title: 'Sensor de fase (CMP): circuito',
+    plain: 'A central não está recebendo direito o sinal de posição do comando. Pode dar partida demorada e falta de força.',
+    suspects: [
+      { p: 'cmp', why: 'Sensor com defeito.' },
+      { p: 'chicote', why: 'Conector ou fio do sensor.' },
+      { p: 'corrente', why: 'Sincronismo fora (corrente esticada) se vier com P0011/P0016.' },
+      { p: 'ecu', why: 'Raro.' }
+    ], related: ['P0335', 'P0011'] },
+  P0120: { fam: 'tps', title: 'Sensor de posição da borboleta (TPS): circuito', plain: 'Problema elétrico no sinal de posição da borboleta.' },
+  P0121: { fam: 'tps', title: 'TPS: sinal fora da faixa / desempenho', plain: 'O sinal da posição da borboleta não combina com o esperado (sensor gasto ou borboleta suja).' },
+  P0122: { fam: 'tps', title: 'TPS: sinal baixo', plain: 'O sinal está baixo demais: fio aberto, conector ou sensor.' },
+  P0123: { fam: 'tps', title: 'TPS: sinal alto', plain: 'O sinal está alto demais: curto com alimentação, conector ou sensor.' },
+  P2135: { fam: 'tps', title: 'TPS 1 e TPS 2 não concordam', plain: 'Os dois sensores da borboleta deveriam “concordar” e não estão. O carro costuma entrar em modo de segurança.' },
+  P0420: { fam: 'cat', title: 'Eficiência do catalisador abaixo do limite',
+    plain: 'A sonda depois do catalisador indica que ele não está limpando os gases como deveria.' },
+  P0520: { fam: 'oleo_sensor', title: 'Circuito do sensor/interruptor de pressão do óleo', plain: 'Problema elétrico no circuito de pressão do óleo.' },
+  P0521: { fam: 'oleo_sensor', title: 'Pressão do óleo: sinal fora do esperado', plain: 'A leitura de pressão do óleo não combina com o funcionamento do motor.' },
+  P0522: { fam: 'oleo_sensor', title: 'Pressão do óleo: sinal baixo', plain: 'Sinal de pressão do óleo baixo: pode ser fio/bulbo ou pressão realmente baixa.' },
+  P0523: { fam: 'oleo_sensor', title: 'Pressão do óleo: sinal alto', plain: 'Sinal alto demais: geralmente fio ou sensor.' },
+  P0524: { fam: 'oleo_sensor', title: 'Pressão do óleo muito baixa', plain: 'A pressão do óleo está baixa de verdade (ou o sistema acha que está). Trate como emergência até provar o contrário.' },
+  P0560: { fam: 'tensao', title: 'Tensão do sistema: defeito', plain: 'A tensão elétrica que chega à central está errada.' },
+  P0561: { fam: 'tensao', title: 'Tensão do sistema instável', plain: 'A tensão está oscilando — mau contato, bateria ou alternador.' },
+  P0562: { fam: 'tensao', title: 'Tensão do sistema baixa', plain: 'Tensão baixa: bateria fraca, alternador não carregando ou terra ruim.' },
+  P0563: { fam: 'tensao', title: 'Tensão do sistema alta', plain: 'Tensão alta: geralmente regulador do alternador com defeito.' },
+  P0505: { fam: 'lenta', title: 'Controle da marcha lenta: defeito', plain: 'A central não consegue controlar a marcha lenta como deveria.' },
+  P0506: { fam: 'lenta', title: 'Marcha lenta mais baixa que o esperado', plain: 'A rotação de lenta está abaixo do que a central pediu (borboleta suja é o mais comum).' },
+  P0507: { fam: 'lenta', title: 'Marcha lenta mais alta que o esperado', plain: 'A rotação de lenta está acima do que a central pediu (ar falso é o mais comum).',
+    suspects: [
+      { p: 'vacuo', why: 'Ar falso.' },
+      { p: 'coletor_admissao', why: 'Junta do coletor ou do corpo de borboleta.' },
+      { p: 'corpo_borboleta', why: 'Sem reaprendizado após limpeza/bateria.' },
+      { p: 'sensor_ect', why: 'Leitura de motor frio.' }
+    ] },
+  P0107: { fam: 'ref5v', title: 'Sensor MAP (pressão do coletor): sinal baixo',
+    plain: 'A central está recebendo uma tensão baixa demais do sensor MAP. Na maioria das vezes é o circuito: falta a referência de 5 V, o terra do sensor está ruim ou o conector tem mau contato.',
+    suspects: [
+      { p: 'chicote', why: 'Conector do MAP frouxo, oxidado ou com fio de referência (5 V) ou de sinal rompido / em curto com a massa.' },
+      { p: 'sensor_map', why: 'Sensor com defeito (depois de confirmar referência e terra).' },
+      { p: 'terra_ecu', why: 'Terra da central ou do sensor com mau contato.' },
+      { p: 'ecu', why: 'Raro: só depois de descartar fiação e outros sensores puxando a referência de 5 V.' }
+    ],
+    steps: [
+      { t: 'No app, com a chave ligada e motor desligado, veja o MAP: deve ficar perto da pressão do ar ambiente. Um valor muito baixo ou zero confirma o problema de circuito.', part: 'sensor_map', spec: 'map_chave' },
+      { t: 'Chave desligada: solte o conector do MAP, procure pinos tortos, zinabre ou trava quebrada. Limpe e reencaixe.', part: 'sensor_map' },
+      { t: 'Chave ligada, conector encaixado: meça por trás do conector entre o fio de referência e o terra do sensor. Deve dar cerca de 5,0 V (valor genérico, confirmar no manual).', part: 'sensor_map', spec: 'ref_5v' },
+      { t: 'Sem os 5 V? Veja se outros sensores também acusam “sinal baixo” (borboleta, pedal). Se sim, siga o guia de vários códigos de sinal baixo.', part: 'chicote', spec: 'ref_5v' },
+      { t: 'Confira os terras da central e do motor.', part: 'terra_ecu', spec: 'queda_terra' }
+    ],
+    stop: ['Motor falhando forte ou apagando no trânsito.', 'Cheiro de queimado ou fio derretido no chicote.'],
+    specs: ['map_chave', 'map_lenta', 'ref_5v'],
+    related: ['SINT_5V', 'P2122', 'P0171', 'P0172'] },
+  P2122: { fam: 'ref5v', title: 'Pedal do acelerador, sensor D: sinal baixo',
+    plain: 'Um dos dois sensores do pedal do acelerador (o “D”) está mandando tensão baixa demais. O carro costuma entrar em modo de segurança, com pouca aceleração.',
+    sev: 'alta',
+    suspects: [
+      { p: 'chicote', why: 'Conector do pedal com mau contato, ou fio de referência (5 V), terra ou sinal do sensor D rompido.' },
+      { p: 'pedal', why: 'Pista do sensor D gasta: geralmente troca o conjunto do pedal (o sensor vem junto).' },
+      { p: 'terra_ecu', why: 'Terra ruim afeta os sensores do pedal e da borboleta.' },
+      { p: 'ecu', why: 'Raro: só depois de descartar fiação e a referência de 5 V.' }
+    ],
+    safety: ['potencia', 'ignicao', 'fios', 'central', 'apagar'],
+    steps: [
+      { t: 'No app, com a chave ligada e motor desligado, pise devagar no acelerador e veja os dois sinais do pedal (D e E), se a central informar: devem subir suavemente, sem saltos ou quedas a zero.', part: 'pedal', spec: 'pedal_sinais' },
+      { t: 'Chave desligada: solte o conector do pedal (fica no alto do pedal, dentro do carro), procure pinos tortos e zinabre, limpe e reencaixe.', part: 'pedal' },
+      { t: 'Chave ligada, conector encaixado: meça por trás do conector a referência do sensor D contra o terra dele. Deve dar cerca de 5,0 V (valor genérico, confirmar no manual).', part: 'pedal', spec: 'ref_5v' },
+      { t: 'Sem os 5 V? Veja se o MAP ou a borboleta também têm “sinal baixo”. Se sim, siga o guia de vários códigos de sinal baixo.', part: 'chicote', spec: 'ref_5v' },
+      { t: 'Com referência e terra ok, meça o sinal do sensor D enquanto alguém pisa devagar: deve subir sem pular. Se pular ou cair, o pedal está gasto.', part: 'pedal', spec: 'pedal_sinais' }
+    ],
+    stop: ['Carro sem aceleração no trânsito: pare em local seguro.', 'Acelerador respondendo sozinho ou travado: desligue o motor em local seguro.'],
+    specs: ['pedal_sinais', 'ref_5v', 'queda_terra'],
+    related: ['SINT_5V', 'P2106', 'P2135', 'P0107'] },
+  P2105: { fam: 'etc_efeito', title: 'Controle eletrônico da borboleta: desligamento forçado do motor',
+    plain: 'A central desligou o motor (ou não deixou ligar) para se proteger porque viu algo errado no sistema de aceleração eletrônica. É uma consequência: a causa está em outro código ou na alimentação.' },
+  P2106: { fam: 'etc_efeito', title: 'Controle eletrônico da borboleta: potência limitada (modo de segurança)',
+    plain: 'A central limitou a aceleração (modo de segurança) porque viu algo errado no pedal, na borboleta, na alimentação ou no freio. É uma consequência: a causa está em outro código ou na alimentação.' },
+  P0504: { fam: 'freio', title: 'Interruptor do pedal de freio: contatos A e B não concordam',
+    plain: 'O interruptor do freio tem dois contatos que deveriam mudar juntos quando você pisa. A central viu um mudar e o outro não. Na maioria das vezes é o interruptor desregulado, o batente do pedal caído ou o conector.',
+    sev: 'media',
+    note: 'O mesmo interruptor acende as luzes de freio. Confira-as antes de rodar.',
+    suspects: [
+      { p: 'interruptor_freio', why: 'Interruptor desregulado, gasto ou com contato interno ruim (peça barata); ou batente de borracha/plástico do pedal caído, deixando o pino fora de posição.' },
+      { p: 'fusiveis', why: 'Fusível da luz de freio ou da alimentação do interruptor.' },
+      { p: 'chicote', why: 'Conector do interruptor frouxo ou fio rompido.' },
+      { p: 'ecu', why: 'Raro.' }
+    ],
+    safety: ['freio', 'ignicao', 'fios', 'apagar'],
+    tools: ['Ajudante (para olhar as luzes de freio)', 'Lanterna', 'Multímetro'],
+    steps: [
+      { t: 'Com um ajudante atrás do carro, pise e solte o freio algumas vezes: as luzes de freio devem acender e apagar sempre. Luz sempre acesa ou que não acende = interruptor, fusível ou batente.', part: 'interruptor_freio' },
+      { t: 'Deitado no assoalho, com lanterna: veja se o batente onde o pino do interruptor encosta está no lugar e inteiro.', part: 'interruptor_freio' },
+      { t: 'Chave desligada: solte e reencaixe o conector do interruptor; procure pinos tortos e zinabre.', part: 'interruptor_freio' },
+      { t: 'Confira o fusível da luz de freio (a tampa da caixa ou o manual mostra qual é).', part: 'fusiveis' },
+      { t: 'Se o interruptor tiver ajuste por rosca ou trava, regule para que o pino seja acionado logo no começo do curso do pedal (procedimento: confirmar no manual).', part: 'interruptor_freio' }
+    ],
+    results: [
+      { se: 'Batente caído ou quebrado', entao: 'Recoloque/substitua o batente: costuma resolver sem trocar o interruptor.' },
+      { se: 'Luz de freio não acende e o fusível está bom', entao: 'Interruptor ou conector: troque o interruptor (peça barata).' },
+      { se: 'Luzes ok e o código volta', entao: 'Interruptor com o segundo contato ruim (o que só a central usa): troque o interruptor.' }
+    ],
+    stop: ['Luzes de freio não acendem: não rode até resolver (risco de batida traseira).', 'Pedal de freio baixo, duro ou diferente do normal: isso é freio, não sensor — mecânico.'],
+    specs: [],
+    related: ['P2106'] },
+  P0606: { fam: 'central', title: 'Central do motor: falha do processador / autoteste interno',
+    plain: 'A central encontrou um erro no próprio autoteste. Apesar do nome, muitas vezes a causa é alimentação ruim (bateria, terra, fusível, relé) ou água no conector. Só suspeite da central depois de descartar isso.',
+    sev: 'media',
+    note: 'Este código NÃO prova que a central está com defeito. Confira primeiro alimentação, terras, fusíveis/relé e o conector da central. A central é a última suspeita.',
+    suspects: [
+      { p: 'bateria', why: 'Tensão baixa, terminais frouxos ou oxidados (partidas com bateria fraca, chupeta).' },
+      { p: 'terra_ecu', why: 'Terra da central ou do motor com mau contato.' },
+      { p: 'fusiveis', why: 'Fusível ou relé principal da injeção com mau contato.' },
+      { p: 'chicote', why: 'Água ou zinabre no conector da central.' },
+      { p: 'alternador', why: 'Picos ou oscilação de tensão.' },
+      { p: 'ecu', why: 'Defeito interno ou programa corrompido: só depois de descartar todos os anteriores.' }
+    ],
+    steps: [
+      { t: 'Salve no app os códigos e os dados congelados. Veja se vieram junto P0560–P0563, P2610 ou vários “sinal baixo”: isso aponta para alimentação/terra.' },
+      { t: 'Motor desligado há 1 h: meça a tensão da bateria. Depois, com motor ligado e faróis acesos.', part: 'bateria', spec: 'bateria' },
+      { t: 'Limpe e aperte os terminais da bateria (negativo primeiro ao soltar, por último ao recolocar).', part: 'bateria' },
+      { t: 'Localize e confira os terras da central e do motor: aperto e zinabre. Com motor ligado, meça a queda de tensão entre o terra e o negativo da bateria.', part: 'terra_ecu', spec: 'queda_terra' },
+      { t: 'Confira os fusíveis e o relé principal da injeção (a tampa da caixa ou o manual mostra quais).', part: 'fusiveis' },
+      { t: 'Chave desligada e bateria desconectada: solte o conector da central e procure água, zinabre ou pinos empurrados. Não force os terminais.', part: 'ecu' },
+      { t: 'Apague o código e observe. Só se voltar com tudo isso ok: especialista em módulos testa a central.', part: 'ecu' }
+    ],
+    stop: ['Motor apaga andando ou não pega: use guincho.', 'Cheiro de queimado na central ou no chicote.', 'Tensão acima de 15 V com motor ligado.'],
+    related: ['P2610', 'P0560', 'P0562', 'SINT_5V', 'P2105'] },
+  P2610: { fam: 'central', title: 'Central do motor: temporizador interno de motor desligado',
+    plain: 'A central conta quanto tempo o motor ficou desligado e confere com o quanto ele esfriou. Este código aparece muito depois de desligar a bateria, de bateria fraca ou de partida com chupeta. Geralmente não afeta o funcionamento.',
+    sev: 'baixa',
+    note: 'Costuma aparecer depois de bateria desconectada ou tensão baixa. Não indica, sozinho, que a central está com defeito.',
+    suspects: [
+      { p: 'bateria', why: 'Bateria desligada recentemente, fraca ou descarregada (o relógio interno perde a contagem).' },
+      { p: 'fusiveis', why: 'Fusível de alimentação permanente (memória) da central com mau contato.' },
+      { p: 'terra_ecu', why: 'Terra da central com mau contato.' },
+      { p: 'sensor_ect', why: 'A central usa a temperatura do motor para conferir o tempo desligado: leitura errada pode confundir.' },
+      { p: 'ecu', why: 'Raro: só se voltar sempre com alimentação e terras ok.' }
+    ],
+    steps: [
+      { t: 'Lembre: a bateria foi desligada, trocada ou descarregou há pouco tempo? Se sim, esse é o motivo mais provável.' },
+      { t: 'Meça a tensão da bateria com motor desligado há 1 h.', part: 'bateria', spec: 'bateria' },
+      { t: 'Salve os dados no app, apague o código e use o carro normalmente por alguns dias, com paradas de várias horas (motor esfriando).' },
+      { t: 'Se voltar: confira terminais da bateria, terras e o fusível de memória da central.', part: 'terra_ecu', spec: 'queda_terra' },
+      { t: 'Compare no app a temperatura do motor (ECT) com a do ar depois de uma noite parado: devem ser parecidas.', part: 'sensor_ect' }
+    ],
+    stop: ['Vem junto com P0606 ou com o motor apagando.', 'Bateria descarregando de um dia para o outro (consumo parasita): autoelétrica.'],
+    related: ['P0606', 'P0562', 'P0116'] }
+});
+// Sondas lambda P0130–P0141
+var LAMBDA = [
+  ['30', 'Circuito', 'Problema elétrico no circuito da sonda.', 'circ'],
+  ['31', 'Tensão baixa', '', 'baixa'],
+  ['32', 'Tensão alta', 'Sinal alto o tempo todo (parece mistura rica) ou curto com alimentação.', 'alta'],
+  ['33', 'Resposta lenta', 'A sonda está demorando para reagir — sonda envelhecida é o mais comum.', 'lenta'],
+  ['34', 'Sem atividade', 'A sonda não está mudando de valor.', 'circ'],
+  ['35', 'Aquecedor', 'O aquecedor interno da sonda não está funcionando (circuito, fusível ou sonda).', 'aq']
+];
+LAMBDA[1][2] = 'Sinal baixo o tempo todo (parece mistura pobre). Pode ser sonda, ar entrando no escape antes dela ou mistura realmente pobre.';
+var LSUS = {
+  circ:  [['{sid}', 'Sonda com defeito.'], ['chicote', 'Fio da sonda derretido ou conector solto.'], ['ecu', 'Raro.']],
+  baixa: [['{sid}', 'Sonda com defeito.'], ['coletor_escape', 'Vazamento antes da sonda puxa ar.'], ['vacuo', 'Mistura realmente pobre.'], ['chicote', 'Fio em curto com a massa.']],
+  alta:  [['{sid}', 'Sonda com defeito.'], [['injetor_1', 'injetor_2', 'injetor_3', 'injetor_4'], 'Bico pingando (mistura rica).'], ['chicote', 'Fio de sinal encostando em alimentação.']],
+  lenta: [['{sid}', 'Sonda envelhecida (muitos km).'], ['coletor_escape', 'Vazamento no escape.'], ['vacuo', 'Mistura instável.']],
+  aq:    [['{sid}', 'Aquecedor interno queimado.'], ['chicote', 'Fusível, relé ou fio de alimentação do aquecedor.'], ['ecu', 'Raro.']]
+};
+[['pre', 'pré-catalisador (sensor 1)', '3', 'lambda_tensao'], ['pos', 'pós-catalisador (sensor 2)', '3', 'lambda_pos']].forEach(function (s, si) {
+  LAMBDA.forEach(function (l) {
+    var n = si === 0 ? parseInt(l[0], 10) : parseInt(l[0], 10) + 6;
+    var code = 'P01' + n;
+    DTCS[code] = { fam: 'lambda', vars: { sid: 'sonda_' + s[0], s: s[1], sspec: s[3] },
+      title: 'Sonda ' + s[1] + ': ' + l[1].toLowerCase(), plain: l[2],
+      suspects: LSUS[l[3]].map(function (x) { return { p: x[0], why: x[1] }; }) };
+  });
+});
+
+/* ---------- SINTOMAS ---------- */
+var SYMPTOMS = {
+  SINT_OLEO_LENTA: { fam: 'oleo_sensor', title: 'Luz do óleo acende em marcha lenta',
+    plain: 'Em marcha lenta a pressão do óleo é a mais baixa do motor. Se a luz acende aí, ou falta pressão de verdade (nível, óleo fino/velho, filtro, bomba, desgaste) ou o bulbo/fio está avisando errado.',
+    sev: 'alta',
+    note: 'Se a luz do óleo pisca junto com os engasgos e a luz da injeção, verifique também bateria/alternador, cabo terra e conectores — mau contato elétrico pode acender mais de uma luz ao mesmo tempo. Isso é uma hipótese a testar, não um diagnóstico.',
+    suspects: [
+      { p: 'carter', why: 'Nível baixo ou óleo velho/fino demais (indicado: 15W40 — manual).' },
+      { p: 'interruptor_oleo', why: 'Bulbo com defeito (peça barata e comum).' },
+      { p: 'chicote', why: 'Fio do bulbo encostando na lataria ou terra ruim.' },
+      { p: 'filtro_oleo', why: 'Filtro errado ou de má qualidade.' },
+      { p: 'bloco', why: 'Pressão realmente baixa: bomba de óleo, pescador entupido ou desgaste (156 mil km pesa).' }
+    ],
+    steps: [
+      { t: 'Carro no plano, motor parado há 5 min: confira o nível na vareta. Se baixo, complete com 15W40 (manual) e veja se a luz some.', part: 'carter', spec: 'oleo' },
+      { t: 'Quando foi a última troca de óleo e filtro? Óleo vencido fica fino quando quente e a luz acende em lenta.', part: 'filtro_oleo' },
+      { t: 'Com a chave ligada (motor desligado) a luz DEVE acender. Ligando o motor, deve apagar em 1–2 s.' },
+      { t: 'Veja o fio do bulbo: sem atrito, conector firme. Solte o conector com o motor em lenta (só por segundos): se a luz apaga e continua apagada, o circuito obedece ao bulbo.', part: 'interruptor_oleo' },
+      { t: 'Teste definitivo: mecânico instala um manômetro no lugar do bulbo. Referência: acima de 100 kPa em lenta com motor quente.', part: 'interruptor_oleo', spec: 'pressao_oleo' },
+      { t: 'Bulbo novo: rosca R1/8, aperto 10 ± 2 N·m (manual). Use veda-rosca apropriado, sem exagero.', part: 'interruptor_oleo', spec: 'oleo_interruptor' }
+    ],
+    results: [
+      { se: 'Manômetro mostra pressão boa e a luz acende', entao: 'Bulbo ou fio: troque o bulbo e confira o fio.' },
+      { se: 'Manômetro mostra pressão baixa', entao: 'Problema real de lubrificação: não rode. Mecânico verifica óleo, filtro, pescador, bomba e desgaste.' },
+      { se: 'A luz só acende depois de muito tempo em lenta no calor', entao: 'Óleo fino/velho ou desgaste: troque óleo e filtro de qualidade e meça a pressão.' }
+    ],
+    stop: ['Luz do óleo acesa acelerando ou andando.', 'Barulho de batida/metálico no motor.', 'Pressão abaixo da referência no manômetro.'],
+    related: ['P0520', 'P0524', 'P0011', 'P0562'] },
+  SINT_INJ_60: { fam: 'misfire_rand', title: 'Luz da injeção piscando e engasgo acima de 60 km/h',
+    plain: 'Engasgo com carga (velocidade, subida, aceleração) e luz piscando = falha de combustão forte. Com carga o motor precisa de mais combustível e de faísca mais forte — o que estiver no limite aparece aí.',
+    sev: 'alta',
+    suspects: [
+      { p: 'chicote', why: 'Conector de bobina/bico com mau contato que piora com vibração; cabo terra do motor.' },
+      { p: 'bomba_combustivel', why: 'Bomba fraca ou filtro de combustível entupido: falta combustível justamente com carga.' },
+      { p: ['injetor_1', 'injetor_2', 'injetor_3', 'injetor_4'], why: 'Bicos sujos ou com vazão desigual.' },
+      { p: 'vacuo', why: 'Ar falso deixa a mistura pobre.' },
+      { p: 'ocv', why: 'VVT com resposta errada em média rotação.' },
+      { p: 'cabecote', why: 'Compressão/folga de válvulas.' },
+      { p: 'sensor_map', why: 'Leitura de ar errada com carga.' },
+      { p: 'catalisador', why: 'Pode ter sido danificado pelas falhas: entupido, tira força em velocidade.' },
+      { p: 'ecu', why: 'Raro: só depois de descartar todos os anteriores.' }
+    ],
+    steps: [
+      { t: 'No app, leia os códigos (P0300–P0304?) e os dados congelados. O contador de falhas por cilindro diz se é um cilindro só.' },
+      { t: 'Veja a correção de combustível (trim longo) rodando acima de 60 km/h, se o app permitir registrar. Muito positivo = falta combustível ou ar falso.', spec: 'trims' },
+      { t: 'Meça a tensão da bateria e com motor ligado. Limpe e aperte terminais e o cabo terra do motor.', part: 'bateria', spec: 'bateria' },
+      { t: 'Inspecione os conectores das 4 bobinas e dos 4 bicos. Com o motor ligado, mexa levemente no chicote: se a falha aparece, achou.', part: 'chicote' },
+      { t: 'Teste de troca de bobina (mesmo novas) se um cilindro dominar.', part: 'bobina_1' },
+      { t: 'Pressão e vazão de combustível com manômetro, de preferência com o carro rodando ou em alta rotação (mecânico). Filtro de combustível trocado quando?', part: 'bomba_combustivel', spec: 'pressao_comb' },
+      { t: 'Procure vazamento de vácuo.', part: 'vacuo' },
+      { t: 'Compressão dos 4 cilindros e, se preciso, folga de válvulas.', part: 'cabecote', spec: 'compressao' },
+      { t: 'Óleo em dia (o VVT depende dele).', part: 'ocv', spec: 'oleo' }
+    ],
+    related: ['P0300', 'P0301', 'P0302', 'P0303', 'P0304', 'P0171', 'P0420', 'P0562'] },
+  SINT_TEMP: { fam: 'termostato', title: 'Ponteiro de temperatura não sobe',
+    plain: 'O motor não chega na temperatura de trabalho ou o ponteiro não mostra. Na maioria das vezes é a válvula termostática travada aberta; às vezes é o sensor ou o painel.',
+    related: ['P0128', 'P0116', 'P0117', 'P0118'] },
+  SINT_5V: { fam: 'ref5v', title: 'Vários códigos de sensores com “sinal baixo”',
+    plain: 'Quando vários sensores diferentes (MAP, borboleta, pedal) acusam “sinal baixo” ao mesmo tempo, é pouco provável que todos tenham quebrado juntos. O mais comum é algo que eles dividem: a referência de 5 V que a central manda, o terra comum ou o conector da central.',
+    sev: 'media',
+    note: 'Um único sensor em curto pode derrubar a referência de 5 V de todos os outros. Por isso o teste de desconectar um por um funciona. A central é a última suspeita.',
+    suspects: [
+      { p: 'chicote', why: 'Fio de referência de 5 V ou de terra comum rompido, raspando na lataria ou em curto.' },
+      { p: 'terra_ecu', why: 'Terra da central ou do motor frouxo ou com zinabre.' },
+      { p: 'sensor_map', why: 'Um sensor em curto interno puxa a referência dos outros para baixo.' },
+      { p: 'corpo_borboleta', why: 'Idem: TPS em curto derruba a referência.' },
+      { p: 'pedal', why: 'Idem: sensor do pedal em curto.' },
+      { p: 'ecu', why: 'Raro: conector da central com água/zinabre é bem mais comum que defeito interno.' }
+    ],
+    steps: [
+      { t: 'No app, salve todos os códigos e os dados congelados. Anote quais sensores acusam “sinal baixo”.' },
+      { t: 'Bateria e terras primeiro: tensão da bateria e terminais apertados e limpos.', part: 'bateria', spec: 'bateria' },
+      { t: 'Confira os terras da central e do motor; com motor ligado, meça a queda de tensão entre eles e o negativo da bateria.', part: 'terra_ecu', spec: 'queda_terra' },
+      { t: 'Multímetro: chave ligada e motor desligado, meça por trás do conector do MAP entre a referência e o terra do sensor. Deve dar cerca de 5,0 V (valor genérico, confirmar no manual). Repita no corpo de borboleta e no pedal.', part: 'sensor_map', spec: 'ref_5v' },
+      { t: 'Se a referência estiver baixa: deixe o multímetro medindo e, com a chave desligada antes de cada troca, desconecte os sensores UM DE CADA VEZ (MAP, borboleta, pedal), ligando a chave de novo para medir. Se os 5 V voltarem ao soltar um sensor, esse sensor (ou o fio dele) está em curto.', part: 'chicote', spec: 'ref_5v' },
+      { t: 'Desconectar sensores com a chave ligada gera códigos novos: é esperado. Reconecte tudo e apague os códigos no final (depois de salvar).', part: 'chicote' },
+      { t: 'Se a referência continuar baixa com todos desconectados: chave desligada, bateria desconectada, solte o conector da central e procure água, zinabre ou pinos empurrados. Não force os terminais.', part: 'ecu' },
+      { t: 'Ainda baixa com conector limpo e terras bons: eletricista confere o fio de referência no chicote e, por último, a central.', part: 'ecu' }
+    ],
+    stop: ['Carro em modo de segurança no trânsito: pare em local seguro.', 'Cheiro de queimado ou fio derretido.', 'Motor apagando andando: use guincho.'],
+    specs: ['ref_5v', 'queda_terra', 'bateria', 'map_chave', 'pedal_sinais'],
+    related: ['P0107', 'P2122', 'P0122', 'P0606', 'P2106'] }
+};
+
+var DTC_GROUPS = [
+  { name: 'Falha de combustão', codes: ['P0300', 'P0301', 'P0302', 'P0303', 'P0304'] },
+  { name: 'Mistura', codes: ['P0171', 'P0172'] },
+  { name: 'Temperatura', codes: ['P0128', 'P0116', 'P0117', 'P0118'] },
+  { name: 'VVT / sincronismo', codes: ['P0010', 'P0011', 'P0012', 'P0013', 'P0014', 'P0335', 'P0340'] },
+  { name: 'Borboleta / marcha lenta', codes: ['P0120', 'P0121', 'P0122', 'P0123', 'P2135', 'P0505', 'P0506', 'P0507'] },
+  { name: 'Sondas e catalisador', codes: ['P0130', 'P0131', 'P0132', 'P0133', 'P0134', 'P0135', 'P0136', 'P0137', 'P0138', 'P0139', 'P0140', 'P0141', 'P0420'] },
+  { name: 'Pressão do óleo', codes: ['P0520', 'P0521', 'P0522', 'P0523', 'P0524'] },
+  { name: 'Tensão elétrica', codes: ['P0560', 'P0561', 'P0562', 'P0563'] },
+  { name: 'Pedais e acelerador eletrônico', codes: ['P2122', 'P2105', 'P2106', 'P0504'] },
+  { name: 'Sensor MAP', codes: ['P0107'] },
+  { name: 'Central do motor', codes: ['P0606', 'P2610'] }
+];
+
+/* ---------- Expansão (pura, sem DOM) ---------- */
+function tpl(v, vars) {
+  if (typeof v === 'string') return v.replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; });
+  if (Array.isArray(v)) return v.map(function (x) { return tpl(x, vars); });
+  if (v && typeof v === 'object') { var o = {}; for (var key in v) o[key] = tpl(v[key], vars); return o; }
+  return v;
+}
+function expand(id, entry, kind) {
+  var fam = FAMILIES[entry.fam] || {};
+  var g = {};
+  ['sev', 'note', 'suspects', 'safety', 'tools', 'steps', 'results', 'stop', 'specs', 'related'].forEach(function (f) {
+    g[f] = entry[f] !== undefined ? entry[f] : fam[f];
+  });
+  g = tpl(g, entry.vars || {});
+  g.id = id; g.kind = kind; g.title = entry.title; g.plain = entry.plain; g.family = entry.fam;
+  g.suspects = (g.suspects || []).map(function (s) { return { parts: Array.isArray(s.p) ? s.p : [s.p], why: s.why }; });
+  g.safety = (g.safety || []).map(function (k) { return SAFE[k] || k; });
+  g.steps = g.steps || []; g.results = g.results || []; g.stop = g.stop || []; g.tools = g.tools || [];
+  g.specs = g.specs || []; g.related = (g.related || []).filter(function (r) { return r !== id; });
+  return g;
+}
+function buildGuides() {
+  var out = {};
+  Object.keys(DTCS).forEach(function (c) { out[c] = expand(c, DTCS[c], 'dtc'); });
+  Object.keys(SYMPTOMS).forEach(function (s) { out[s] = expand(s, SYMPTOMS[s], 'sintoma'); });
+  return out;
+}
+function relatedDtcs(guides) {
+  var map = {};
+  Object.keys(guides).forEach(function (gid) {
+    var g = guides[gid]; if (g.kind !== 'dtc') return;
+    g.suspects.forEach(function (s) { s.parts.forEach(function (p) { (map[p] = map[p] || []); if (map[p].indexOf(gid) < 0) map[p].push(gid); }); });
+  });
+  return map;
+}
+function validate(guides) {
+  var errs = [];
+  Object.keys(guides).forEach(function (gid) {
+    var g = guides[gid];
+    if (!g.title) errs.push(gid + ': sem título');
+    if (!g.suspects.length) errs.push(gid + ': sem suspeitos');
+    if (!g.safety.length) errs.push(gid + ': sem segurança');
+    if (!g.steps.length) errs.push(gid + ': sem passos');
+    if (!g.stop.length) errs.push(gid + ': sem “quando parar”');
+    g.suspects.forEach(function (s) { s.parts.forEach(function (p) { if (!PARTS[p]) errs.push(gid + ': suspeito inexistente ' + p); }); });
+    g.steps.forEach(function (st) {
+      if (st.part && !PARTS[st.part]) errs.push(gid + ': passo com peça inexistente ' + st.part);
+      if (st.spec && !SPECS[st.spec]) errs.push(gid + ': passo com valor inexistente ' + st.spec);
+    });
+    g.specs.forEach(function (s) { if (!SPECS[s]) errs.push(gid + ': valor inexistente ' + s); });
+    g.related.forEach(function (r) { if (!guides[r]) errs.push(gid + ': relacionado inexistente ' + r); });
+    JSON.stringify(g).replace(/\{(\w+)\}/g, function (m) { errs.push(gid + ': variável não preenchida ' + m); });
+  });
+  DTC_GROUPS.forEach(function (gr) { gr.codes.forEach(function (c) { if (!guides[c]) errs.push('lista: sem guia para ' + c); }); });
+  Object.keys(PARTS).forEach(function (p) {
+    var P = PARTS[p];
+    if (!SYSTEMS[P.sys]) errs.push(p + ': sistema inexistente');
+    (P.specs || []).forEach(function (s) { if (!SPECS[s]) errs.push(p + ': valor inexistente ' + s); });
+  });
+  Object.keys(SPECS).forEach(function (s) { if (['manual', 'referencia', 'generico'].indexOf(SPECS[s].src) < 0) errs.push(s + ': fonte inválida'); });
+  return errs;
+}
+
+var GUIDES = buildGuides();
+var REL = relatedDtcs(GUIDES);
+Object.keys(PARTS).forEach(function (p) { PARTS[p].id = p; PARTS[p].dtcs = REL[p] || []; });
+
+root.J3_DATA = {
+  version: '0.1.0',
+  config: { allowedOrigins: [] /* vazio = aceita qualquer origem (protótipo). Em produção, liste as origens do app. */ },
+  texts: {
+    stamp: 'Ilustração esquemática — posições aproximadas',
+    disclaimer: 'Guias educativos para ajudar a entender e conversar com o mecânico. Não substituem um profissional nem o manual de oficina. Este app não é afiliado, patrocinado ou aprovado pela fabricante do veículo; nomes de marca e modelo servem apenas para identificar a compatibilidade. Desenho próprio e esquemático: posições e formatos são aproximados.',
+    srcLabels: { manual: 'Manual de oficina', referencia: 'Referência da família do motor', generico: 'Valor genérico, confirmar no manual' },
+    sev: { alta: 'Urgente — rode o mínimo possível', media: 'Atenção — resolva logo', baixa: 'Pode rodar com cuidado, mas verifique' }
+  },
+  systems: SYSTEMS, specs: SPECS, safe: SAFE, parts: PARTS, families: FAMILIES, dtcs: DTCS, symptoms: SYMPTOMS,
+  dtcGroups: DTC_GROUPS, guides: GUIDES, validate: function () { return validate(GUIDES); }
+};
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<!-- ============================================================
+     INTERFACE (funciona mesmo sem o 3D carregar)
+     ============================================================ -->
+<script id="j3-ui">
+(function () {
+'use strict';
+var D = window.J3_DATA, P = D.parts, G = D.guides, T = D.texts;
+var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+var state = { tab: 'diag', guide: null, part: null, explode: false, xray: false, isolate: false, names: false, sysFilter: null };
+var scene = null; // adaptador 3D (preenchido pelo módulo)
+var queue = [];
+function S(fn) { if (scene) fn(scene); else queue.push(fn); }
+
+/* ---- painel / abas ---- */
+var sheet = $('#sheet');
+var SHEET = { min: '118px', mid: '46vh', max: '86vh' };
+function setSheet(st) {
+  sheet.dataset.state = st;
+  if (window.matchMedia('(min-width:900px)').matches) { document.documentElement.style.setProperty('--sheet-h', '0px'); }
+  else document.documentElement.style.setProperty('--sheet-h', SHEET[st]);
+  sheet.style.height = 'var(--sheet-h)';
+  setTimeout(function () { S(function (s) { s.resize(); }); }, 240);
+}
+$('#grab').onclick = function () { var o = ['min', 'mid', 'max']; setSheet(o[(o.indexOf(sheet.dataset.state) + 1) % 3]); };
+function setTab(t) {
+  state.tab = t;
+  [['diag', '#tDiag', '#pDiag'], ['part', '#tPart', '#pPart'], ['about', '#tAbout', '#pAbout']].forEach(function (x) {
+    $(x[1]).setAttribute('aria-selected', String(x[0] === t)); $(x[2]).hidden = x[0] !== t;
+  });
+  if (sheet.dataset.state === 'min') setSheet('mid');
+}
+$('#tDiag').onclick = function () { setTab('diag'); };
+$('#tPart').onclick = function () { setTab('part'); };
+$('#tAbout').onclick = function () { setTab('about'); };
+
+/* ---- barra de ferramentas ---- */
+function tog(btn, key) {
+  $(btn).onclick = function () {
+    state[key] = !state[key]; $(btn).setAttribute('aria-pressed', String(state[key]));
+    S(function (s) { s.setMode({ explode: state.explode, xray: state.xray, isolate: state.isolate, names: state.names }); });
+    if (key === 'isolate' && state.isolate && !state.part && !state.guide) toast('Toque numa peça ou escolha um código para isolar');
+  };
+}
+tog('#bExplode', 'explode'); tog('#bXray', 'xray'); tog('#bIsolate', 'isolate'); tog('#bNames', 'names');
+$('#bReset').onclick = function () { S(function (s) { s.reset(); }); };
+$('#bClear').onclick = function () { clearAll(); };
+
+function toast(msg) {
+  var t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(function () { t.remove(); }, 2200);
+}
+function srcTag(src) { return '<span class="src ' + esc(src) + '">' + esc(T.srcLabels[src]) + '</span>'; }
+function specRow(id) {
+  var s = D.specs[id]; if (!s) return '';
+  return '<div class="spec"><div>' + esc(s.label) + '<br>' + srcTag(s.src) + '</div><div class="v">' + esc(s.value) + '</div></div>';
+}
+function partBtn(id, label) { return '<button class="link" data-part="' + esc(id) + '">' + esc(label || 'ver no motor') + '</button>'; }
+function sysDot(sys) { return '<span class="dot" style="background:' + D.systems[sys].color + '"></span>'; }
+
+/* ---- aba Diagnóstico ---- */
+function renderDiagHome(msg) {
+  var h = '<label class="small mut" for="dtcIn">Digite o código que o app/scanner mostrou</label>' +
+    '<div style="display:flex;gap:8px;margin:6px 0 4px"><input id="dtcIn" class="inp" placeholder="Ex.: P0301" autocomplete="off" inputmode="text" maxlength="5"><button class="btn pri" id="dtcGo">Abrir</button></div>' +
+    '<div id="dtcMsg" class="small" style="min-height:20px;color:var(--warn)">' + esc(msg || '') + '</div>' +
+    '<h3>Pelo que você está sentindo</h3>';
+  Object.keys(D.symptoms).forEach(function (s) { h += '<button class="chip" data-guide="' + s + '">' + esc(G[s].title) + '</button>'; });
+  D.dtcGroups.forEach(function (gr) {
+    h += '<div class="grp">' + esc(gr.name) + '</div><div>';
+    gr.codes.forEach(function (c) { h += '<button class="chip code" data-guide="' + c + '" title="' + esc(G[c].title) + '">' + c + '</button>'; });
+    h += '</div>';
+  });
+  h += '<p class="disc">' + esc(T.disclaimer) + '</p>';
+  $('#pDiag').innerHTML = h;
+  var inp = $('#dtcIn');
+  var go = function () {
+    var c = (inp.value || '').trim().toUpperCase().replace(/\s/g, '');
+    if (G[c]) return openGuide(c);
+    if (/^[PCBU][0-9A-F]{4}$/.test(c)) $('#dtcMsg').textContent = 'Ainda não temos guia para ' + c + '. Anote e leve ao mecânico.';
+    else $('#dtcMsg').textContent = 'Código inválido. Use o formato P0000.';
+  };
+  $('#dtcGo').onclick = go;
+  inp.onkeydown = function (e) { if (e.key === 'Enter') go(); };
+}
+function stepKey(id) { return 'j3_3d_chk_' + id; }
+function loadChk(id) { try { return JSON.parse(localStorage.getItem(stepKey(id)) || '[]'); } catch (e) { return []; } }
+function saveChk(id, arr) { try { localStorage.setItem(stepKey(id), JSON.stringify(arr)); } catch (e) {} }
+
+function renderGuide(g) {
+  var chk = loadChk(g.id);
+  var h = '<button class="link" id="gBack">← todos os códigos</button>' +
+    '<div style="margin-top:8px"><span class="codebig">' + (g.kind === 'dtc' ? esc(g.id) : 'SINTOMA') + '</span>' +
+    '<h2>' + esc(g.title) + '</h2><span class="sev ' + g.sev + '">' + esc(T.sev[g.sev]) + '</span>' +
+    '<p>' + esc(g.plain) + '</p></div>';
+  if (g.note) h += '<div class="card note small"><b>Importante:</b> ' + esc(g.note) + '</div>';
+  h += '<h3>Peças suspeitas (da mais provável para a menos)</h3><ol class="sus">';
+  g.suspects.forEach(function (s, i) {
+    var names = s.parts.map(function (p) { return '<button data-part="' + esc(p) + '">' + esc(P[p].name) + '</button>'; }).join(', ');
+    h += '<li><span class="n">' + (i + 1) + '</span><div>' + names + '<div class="small mut">' + esc(s.why) + '</div></div></li>';
+  });
+  h += '</ol>';
+  h += '<h3>Segurança primeiro</h3><div class="card danger small"><ul>' + g.safety.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+  h += '<h3>Ferramentas</h3><div class="card small"><ul>' + g.tools.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+  h += '<h3>Passo a passo</h3><ol class="steps">';
+  g.steps.forEach(function (st, i) {
+    var done = !!chk[i];
+    h += '<li class="' + (done ? 'done' : '') + '"><input type="checkbox" data-step="' + i + '"' + (done ? ' checked' : '') + ' aria-label="Passo ' + (i + 1) + ' feito"><div><div class="tx"><b>' + (i + 1) + '.</b> ' + esc(st.t) + '</div>' +
+      (st.part ? partBtn(st.part, 'ver ' + P[st.part].name.toLowerCase()) : '') +
+      (st.spec ? '<div class="small mut" style="margin-top:3px">' + esc(D.specs[st.spec].label) + ': ' + esc(D.specs[st.spec].value) + ' · ' + srcTag(D.specs[st.spec].src) + '</div>' : '') + '</div></li>';
+  });
+  h += '</ol>';
+  if (g.results.length) {
+    h += '<h3>O que o resultado quer dizer</h3><div class="res small">';
+    g.results.forEach(function (r) { h += '<div><b>Se: ' + esc(r.se) + '</b>' + esc(r.entao) + '</div>'; });
+    h += '</div>';
+  }
+  h += '<h3>Quando parar e chamar um mecânico</h3><div class="card warn small"><ul>' + g.stop.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul></div>';
+  if (g.specs.length) h += '<h3>Valores de referência</h3>' + g.specs.map(specRow).join('');
+  if (g.related.length) h += '<h3>Veja também</h3><div>' + g.related.map(function (r) { return '<button class="chip code" data-guide="' + r + '">' + (G[r].kind === 'dtc' ? r : esc(G[r].title)) + '</button>'; }).join('') + '</div>';
+  h += '<div class="row"><button class="btn pri" id="gCopy">Copiar resumo para o mecânico</button><button class="btn" id="gReset">Limpar checklist</button></div>';
+  h += '<p class="disc">' + esc(T.disclaimer) + '</p>';
+  $('#pDiag').innerHTML = h;
+  $('#pDiag').scrollTop = 0;
+  $('#gBack').onclick = function () { clearAll(); };
+  $('#gCopy').onclick = function () { copyText(summary(g)); };
+  $('#gReset').onclick = function () { saveChk(g.id, []); renderGuide(g); };
+  Array.prototype.forEach.call($('#pDiag').querySelectorAll('input[data-step]'), function (cb) {
+    cb.onchange = function () { var a = loadChk(g.id); a[+cb.dataset.step] = cb.checked; saveChk(g.id, a); cb.closest('li').classList.toggle('done', cb.checked); };
+  });
+}
+function summary(g) {
+  var chk = loadChk(g.id), L = [];
+  L.push('J3 Diag — JAC J3 1.4 16V VVT');
+  L.push((g.kind === 'dtc' ? g.id + ' — ' : 'Sintoma: ') + g.title);
+  if (g.note) L.push('Obs.: ' + g.note);
+  L.push('Suspeitos (ordem de probabilidade):');
+  g.suspects.forEach(function (s, i) { L.push((i + 1) + '. ' + s.parts.map(function (p) { return P[p].name; }).join(', ') + ' — ' + s.why); });
+  L.push('Passos já feitos:');
+  var any = false;
+  g.steps.forEach(function (st, i) { if (chk[i]) { any = true; L.push('[x] ' + st.t); } });
+  if (!any) L.push('(nenhum marcado)');
+  L.push('Gerado por guia educativo; confirmar no manual de oficina.');
+  return L.join('\n');
+}
+function copyText(t) {
+  var ok = function () { toast('Resumo copiado'); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, fallback); else fallback();
+  function fallback() { var a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); ok(); } catch (e) { toast('Não foi possível copiar'); } a.remove(); }
+}
+
+/* ---- aba Peças ---- */
+function renderPartList(filter) {
+  var f = (filter || '').toLowerCase();
+  var h = '<input id="pSearch" class="inp nocase" placeholder="Buscar peça (ex.: bobina, sonda)" value="' + esc(filter || '') + '" autocomplete="off">';
+  h += '<div class="small mut" style="margin:8px 0 2px">Toque num sistema para destacar no motor:</div><div>';
+  Object.keys(D.systems).forEach(function (k) { h += '<button class="chip' + (state.sysFilter === k ? ' on' : '') + '" data-sys="' + k + '">' + sysDot(k) + esc(D.systems[k].name) + '</button>'; });
+  h += '</div>';
+  Object.keys(D.systems).forEach(function (k) {
+    var ids = Object.keys(P).filter(function (p) { return P[p].sys === k && (!f || P[p].name.toLowerCase().indexOf(f) >= 0); });
+    if (!ids.length) return;
+    h += '<div class="grp">' + esc(D.systems[k].name) + '</div><ul class="list">';
+    ids.forEach(function (p) { h += '<li><button data-part="' + p + '">' + sysDot(k) + '<span>' + esc(P[p].name) + (P[p].inset ? ' <span class="small mut">(fora do cofre)</span>' : '') + '</span></button></li>'; });
+    h += '</ul>';
+  });
+  $('#pPart').innerHTML = h;
+  var s = $('#pSearch');
+  s.oninput = function () { var v = s.value, pos = s.selectionStart; renderPartList(v); var n = $('#pSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+function renderPart(id) {
+  var p = P[id];
+  var h = '<button class="link" id="pBack">← todas as peças</button>' +
+    '<div style="margin-top:8px"><span class="chip" style="cursor:default">' + sysDot(p.sys) + esc(D.systems[p.sys].name) + '</span>' +
+    '<h2>' + esc(p.name) + '</h2></div>';
+  if (p.inset) h += '<div class="card note small"><b>Onde fica:</b> ' + esc(p.inset) + '</div>';
+  h += '<h3>O que é</h3><p>' + esc(p.what) + '</p><h3>O que faz</h3><p>' + esc(p.does) + '</p>';
+  h += '<h3>Sinais de defeito</h3><div class="card small"><ul>' + p.fail.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+  if (p.dtcs.length) h += '<h3>Códigos relacionados</h3><div>' + p.dtcs.map(function (c) { return '<button class="chip code" data-guide="' + c + '">' + c + '</button>'; }).join('') + '</div>';
+  if (p.specs && p.specs.length) h += '<h3>Valores</h3>' + p.specs.map(specRow).join('');
+  h += '<div class="row"><button class="btn pri" id="pIso">' + (state.isolate ? 'Mostrar tudo' : 'Isolar esta peça') + '</button></div>';
+  h += '<p class="disc">' + esc(T.stamp) + '. ' + esc(T.disclaimer) + '</p>';
+  $('#pPart').innerHTML = h;
+  $('#pPart').scrollTop = 0;
+  $('#pBack').onclick = function () { state.part = null; S(function (s) { s.select(null); }); renderPartList(''); };
+  $('#pIso').onclick = function () { $('#bIsolate').click(); renderPart(id); };
+}
+
+/* ---- delegação de cliques ---- */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-guide],[data-part],[data-sys]'); if (!b) return;
+  if (b.dataset.guide) openGuide(b.dataset.guide);
+  else if (b.dataset.part) focusPart(b.dataset.part, true);
+  else if (b.dataset.sys) {
+    state.sysFilter = state.sysFilter === b.dataset.sys ? null : b.dataset.sys;
+    var ids = state.sysFilter ? Object.keys(P).filter(function (p) { return P[p].sys === state.sysFilter; }) : [];
+    S(function (s) { s.highlight(ids.map(function (p) { return { id: p, rank: 0, sys: true }; }), true); if (ids.length) s.fly(ids); });
+    renderPartList($('#pSearch') ? $('#pSearch').value : '');
+  }
+});
+
+/* ---- ações públicas ---- */
+function openGuide(id) {
+  var g = G[id]; if (!g) return false;
+  state.guide = id; state.sysFilter = null;
+  setTab('diag'); renderGuide(g);
+  var hl = [];
+  g.suspects.forEach(function (s, i) { s.parts.forEach(function (p) { hl.push({ id: p, rank: i + 1 }); }); });
+  var all = g.suspects.reduce(function (a, s2) { return a.concat(s2.parts); }, []);
+  var compact = all.filter(function (p) { return p !== 'chicote' && !P[p].inset; }).slice(0, 4);
+  S(function (s) { s.highlight(hl); s.fly(compact.length ? compact : all.slice(0, 3)); });
+  if (location.hash !== '#' + id) try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  return true;
+}
+function focusPart(id, fromList) {
+  if (!P[id]) return false;
+  state.part = id;
+  setTab('part'); renderPart(id);
+  S(function (s) { s.select(id); s.fly([id]); });
+  return true;
+}
+function clearAll() {
+  state.guide = null; state.part = null; state.sysFilter = null;
+  S(function (s) { s.highlight([]); s.select(null); });
+  renderDiagHome(); renderPartList('');
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+}
+
+/* ---- Sobre ---- */
+(function renderAbout() {
+  var h = '<h2>Sobre este protótipo</h2><p>Desenho 3D esquemático do cofre do motor do JAC J3 1.4 16V VVT (2013/14): motor 4 cilindros transversal, corrente de comando, VVT só na admissão, bobina individual por vela, injeção multiponto e borboleta eletrônica.</p>' +
+    '<h3>Como usar</h3><div class="card small"><ul><li>Arraste com 1 dedo para girar, 2 dedos para aproximar ou mover.</li><li>Toque numa peça para ver o que é e os defeitos.</li><li>Na aba Diagnóstico, escolha um código ou sintoma: as peças suspeitas acendem numeradas (1 = mais provável).</li><li><b>Explodir</b> afasta as peças; <b>Raio-X</b> deixa as tampas transparentes; <b>Isolar peça</b> mostra só a peça ou as suspeitas.</li><li>Cilindro 1 = lado da corrente de comando.</li></ul></div>' +
+    '<h3>De onde vêm os números</h3><div class="card small">' + srcTag('manual') + ' valor do manual de oficina<br>' + srcTag('referencia') + ' referência da família do motor<br>' + srcTag('generico') + ' valor típico, confirme no manual antes de usar</div>' +
+    '<h3>Cores por sistema</h3><div>' + Object.keys(D.systems).map(function (k) { return '<span class="chip" style="cursor:default">' + sysDot(k) + esc(D.systems[k].name) + '</span>'; }).join('') + '</div>' +
+    '<p class="disc">' + esc(T.stamp) + '. ' + esc(T.disclaimer) + ' Versão ' + esc(D.version) + '.</p>';
+  $('#pAbout').innerHTML = h;
+})();
+
+/* ---- API pública ---- */
+window.J3_3D = {
+  parts: P, guides: G, data: D,
+  focus: focusPart,
+  showDtc: function (code) { code = String(code || '').trim().toUpperCase(); if (G[code] && G[code].kind === 'dtc') return openGuide(code); setTab('diag'); renderDiagHome(/^[PCBU][0-9A-F]{4}$/.test(code) ? 'Ainda não temos guia para ' + code + '.' : 'Código inválido.'); return false; },
+  showSymptom: function (id) { if (G[id] && G[id].kind === 'sintoma') return openGuide(id); return false; },
+  clear: clearAll,
+  _attachScene: function (s) {
+    scene = s; var q = queue; queue = [];
+    s.setMode({ explode: state.explode, xray: state.xray, isolate: state.isolate, names: state.names });
+    q.forEach(function (fn) { fn(s); });
+  },
+  _onPick: function (id) { if (id) focusPart(id); else if (state.part && !state.guide) { state.part = null; S(function (s) { s.select(null); }); renderPartList(''); } },
+  _state: state
+};
+window.addEventListener('message', function (e) {
+  var d = e.data; if (!d || typeof d !== 'object') return;
+  var allow = D.config.allowedOrigins;
+  if (allow.length && allow.indexOf(e.origin) < 0) return;
+  if (d.type === 'j3dtc' && typeof d.code === 'string') window.J3_3D.showDtc(d.code);
+  else if (d.type === 'j3symptom' && typeof d.id === 'string') window.J3_3D.showSymptom(d.id);
+  else if (d.type === 'j3part' && typeof d.id === 'string') window.J3_3D.focus(d.id);
+});
+
+/* ---- início ---- */
+renderDiagHome(); renderPartList('');
+setSheet(window.innerWidth < 900 ? 'mid' : 'mid');
+window.addEventListener('resize', function () { setSheet(sheet.dataset.state); });
+var start = (location.hash.slice(1) || new URLSearchParams(location.search).get('dtc') || '').toUpperCase();
+if (start && G[start]) openGuide(start);
+else if (start && P[start.toLowerCase()]) focusPart(start.toLowerCase());
+try { if (window.parent !== window) window.parent.postMessage({ type: 'j3_3d:ready' }, '*'); } catch (e) {}
+setTimeout(function () { if (!scene) { var st = $('#status'); st.hidden = false; st.textContent = 'O desenho 3D não carregou (sem internet ou aparelho sem WebGL). Os guias continuam funcionando no painel.'; } }, 12000);
+})();
+</script>
+
+<!-- ============================================================
+     CENA 3D (geometria própria, procedural, low-poly)
+     ============================================================ -->
+<script type="module" id="j3-scene">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const D = window.J3_DATA, P = D.parts;
+const canvas = document.getElementById('c3d');
+const statusEl = document.getElementById('status');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+} catch (e) { statusEl.hidden = false; statusEl.textContent = 'Este aparelho não suporta WebGL. Os guias continuam funcionando no painel.'; throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+const HOME = { pos: new THREE.Vector3(7.2, 6.4, 9.0), target: new THREE.Vector3(-0.3, 0.2, -0.2) };
+camera.position.copy(HOME.pos);
+const controls = new OrbitControls(camera, canvas);
+controls.target.copy(HOME.target);
+controls.enableDamping = true; controls.dampingFactor = 0.12;
+controls.minDistance = 2.5; controls.maxDistance = 26; controls.maxPolarAngle = Math.PI * 0.92;
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xe6eef2, 0x20282c, 2.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(5, 9, 6); scene.add(sun);
+const rim = new THREE.DirectionalLight(0x9fd8ff, 0.6); rim.position.set(-6, 3, -7); scene.add(rim);
+
+/* ---------- helpers ---------- */
+const EDGE_MAT = new THREE.LineBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: 0.55 });
+const partObj = {};   // id -> { group, mats:[], base:[Color], explode:Vector3 }
+const pickables = [];
+const DEG = Math.PI / 180;
+function mat(color) { return new THREE.MeshLambertMaterial({ color }); }
+function reg(id, explode) {
+  const group = new THREE.Group(); group.name = id; scene.add(group);
+  partObj[id] = { group, mats: [], base: [], explode: new THREE.Vector3(...(explode || [0, 0, 0])), anchor: null };
+  return partObj[id];
+}
+function addMesh(po, geo, color, pos, rot, edges) {
+  let m = po.mats.find(x => x.userData.hex === color);
+  if (!m) { m = mat(color); m.userData.hex = color; po.mats.push(m); po.base.push(new THREE.Color(color)); }
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(...pos); if (rot) mesh.rotation.set(rot[0] * DEG, rot[1] * DEG, rot[2] * DEG);
+  mesh.userData.part = po.group.name;
+  po.group.add(mesh); pickables.push(mesh);
+  if (edges) { const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), EDGE_MAT); e.position.copy(mesh.position); e.rotation.copy(mesh.rotation); po.group.add(e); }
+  return mesh;
+}
+const box = (po, w, h, d, pos, color, rot) => addMesh(po, new THREE.BoxGeometry(w, h, d), color, pos, rot, true);
+// eixo: 'x' | 'y' | 'z'
+function cyl(po, r, len, pos, color, axis = 'y', seg = 14, edges = false, r2) {
+  const g = new THREE.CylinderGeometry(r, r2 == null ? r : r2, len, seg);
+  const rot = axis === 'x' ? [0, 0, 90] : axis === 'z' ? [90, 0, 0] : null;
+  return addMesh(po, g, color, pos, rot, edges);
+}
+function tube(po, a, b, r, color, seg = 10) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
+  const len = A.distanceTo(B);
+  const g = new THREE.CylinderGeometry(r, r, len, seg);
+  const m = addMesh(po, g, color, [(A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2]);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+  return m;
+}
+function path(po, pts, r, color) { for (let i = 0; i < pts.length - 1; i++) tube(po, pts[i], pts[i + 1], r, color, 8); }
+const C = k => D.systems[k].color;
+
+/* ---------- geometria (eixo X = virabrequim, +X = lado da corrente/cil. 1; +Z = frente do carro) ---------- */
+const CX = { 1: 1.2, 2: 0.4, 3: -0.4, 4: -1.2 };
+const GRAY = '#6b7a82', DARK = '#2b3439', ALU = '#a3aeb4';
+// decorativos (não clicáveis)
+const deco = new THREE.Group(); scene.add(deco);
+function decoMesh(geo, color, pos, opacity) {
+  const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, transparent: opacity != null, opacity: opacity ?? 1 }));
+  m.position.set(...pos); deco.add(m); return m;
+}
+const floor = decoMesh(new THREE.CircleGeometry(7.5, 40), '#151c1f', [0, -2.15, -0.3]); floor.rotation.x = -Math.PI / 2;
+decoMesh(new THREE.BoxGeometry(1.3, 1.6, 1.6), '#4a565c', [-2.55, -0.45, 0]); // câmbio
+decoMesh(new THREE.BoxGeometry(7.2, 3.4, 0.08), '#1d2529', [-0.3, 0.4, -3.15], 0.55); // parede corta-fogo
+const airbox = decoMesh(new THREE.BoxGeometry(1.0, 0.55, 1.0), '#323c41', [-3.0, 1.15, -1.55]);
+// internos decorativos (visíveis no Raio-X)
+const internals = new THREE.Group(); scene.add(internals);
+[1, 2, 3, 4].forEach(c => {
+  const pst = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.42, 16), new THREE.MeshLambertMaterial({ color: '#c3ccd1' }));
+  pst.position.set(CX[c], (c === 1 || c === 4) ? 0.55 : 0.2, 0); internals.add(pst);
+});
+[-0.42, 0.42].forEach(z => { const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.3, 8), new THREE.MeshLambertMaterial({ color: '#d0d6d9' })); cam.rotation.z = Math.PI / 2; cam.position.set(0, 1.62, z); internals.add(cam); });
+const crank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.6, 8), new THREE.MeshLambertMaterial({ color: '#d0d6d9' })); crank.rotation.z = Math.PI / 2; crank.position.set(0, -0.7, 0.1); internals.add(crank);
+
+let po;
+po = reg('bloco', [0, 0, 0]); box(po, 3.6, 2.2, 2.0, [0, 0, 0], '#56636a');
+for (let i = -1; i <= 1; i++) box(po, 0.06, 1.6, 0.05, [i * 1.0, -0.1, 1.02], '#4b575d');
+po = reg('carter', [0, -1.1, 0]); box(po, 3.5, 0.5, 1.9, [0, -1.36, 0], '#4a555c'); box(po, 2.6, 0.32, 1.5, [-0.2, -1.76, 0.1], '#434e54');
+po = reg('cabecote', [0, 0.55, 0]); box(po, 3.6, 0.75, 1.9, [0, 1.48, 0], ALU);
+po = reg('tampa_valvulas', [0, 1.5, 0]); box(po, 3.4, 0.42, 1.55, [0, 2.06, 0.05], DARK); box(po, 3.2, 0.12, 0.55, [0, 2.32, -0.02], '#343f45');
+cyl(po, 0.16, 0.12, [-0.75, 2.33, 0.55], '#d8c14a', 'y', 12); // tampa de óleo
+po = reg('tampa_corrente', [1.3, 0, 0]); box(po, 0.22, 3.0, 1.8, [1.92, 0.45, 0], '#66747c');
+cyl(po, 0.36, 0.14, [2.12, -0.7, 0.1], '#3a454b', 'x', 18); // polia do virabrequim
+po = reg('corrente', [0.75, 0, 0]);
+cyl(po, 0.32, 0.12, [1.72, 1.55, -0.42], C('sincronismo'), 'x', 18, true); // engrenagem VVT (admissão)
+cyl(po, 0.26, 0.1, [1.72, 1.55, 0.42], '#5e8f52', 'x', 18);
+cyl(po, 0.17, 0.1, [1.72, -0.7, 0.1], '#5e8f52', 'x', 14);
+tube(po, [1.72, 1.55, -0.74], [1.72, -0.7, -0.07], 0.035, '#9fd18f', 6);
+tube(po, [1.72, 1.55, 0.68], [1.72, -0.7, 0.27], 0.035, '#9fd18f', 6);
+po = reg('ocv', [0.9, 0.5, -0.4]); cyl(po, 0.1, 0.4, [1.52, 1.72, -1.05], C('sincronismo'), 'z', 12, true); box(po, 0.16, 0.14, 0.16, [1.52, 1.72, -1.32], '#1b2226');
+po = reg('cmp', [-0.8, 0.4, -0.3]); cyl(po, 0.08, 0.28, [-1.92, 1.55, -0.5], C('sincronismo'), 'x', 10, true); box(po, 0.12, 0.12, 0.14, [-2.1, 1.55, -0.5], '#1b2226');
+po = reg('ckp', [0.4, -0.5, -0.7]); cyl(po, 0.08, 0.3, [1.6, -0.95, -1.12], C('sincronismo'), 'z', 10, true); box(po, 0.13, 0.12, 0.13, [1.6, -0.95, -1.32], '#1b2226');
+po = reg('filtro_oleo', [0, -0.3, -0.9]); cyl(po, 0.3, 0.5, [0.95, -0.55, -1.28], C('lubrificacao'), 'z', 18, true);
+po = reg('interruptor_oleo', [0, -0.1, -1.1]); cyl(po, 0.06, 0.18, [0.25, -0.35, -1.1], '#c5ccd0', 'z', 6); cyl(po, 0.075, 0.1, [0.25, -0.35, -1.22], C('lubrificacao'), 'z', 6, true);
+// admissão (lado de trás, -Z)
+po = reg('coletor_admissao', [0, 0.2, -1.4]);
+box(po, 3.3, 0.62, 0.62, [-0.1, 1.0, -1.95], '#3c4a52');
+[1, 2, 3, 4].forEach(c => tube(po, [CX[c], 1.45, -0.98], [CX[c], 1.15, -1.7], 0.17, '#425159', 10));
+po = reg('corpo_borboleta', [-0.7, 0.3, -1.4]); cyl(po, 0.3, 0.34, [-1.92, 1.0, -1.95], '#8f9aa0', 'x', 18, true); box(po, 0.26, 0.3, 0.36, [-1.92, 0.62, -1.95], C('ar'));
+po = reg('sensor_map', [0, 0.9, -1.4]); box(po, 0.24, 0.12, 0.3, [-1.1, 1.38, -1.95], C('ar')); box(po, 0.12, 0.1, 0.12, [-1.1, 1.48, -2.15], '#1b2226');
+po = reg('vacuo', [0, 0.6, -1.0]);
+path(po, [[0.9, 2.2, -0.6], [0.9, 2.1, -1.2], [0.9, 1.35, -1.75]], 0.045, '#2f8f84');
+path(po, [[0.2, 1.25, -2.25], [0.2, 1.4, -2.7], [0.2, 1.4, -3.1]], 0.06, '#2f8f84');
+po = reg('flauta', [0, 0.75, -1.05]); cyl(po, 0.075, 3.0, [0, 1.92, -1.3], C('combustivel'), 'x', 10, true); tube(po, [-1.5, 1.92, -1.3], [-1.9, 1.7, -2.4], 0.05, '#5469c4');
+[1, 2, 3, 4].forEach(c => {
+  po = reg('injetor_' + c, [0, 0.75, -0.95]);
+  tube(po, [CX[c], 1.85, -1.3], [CX[c], 1.5, -1.05], 0.075, C('combustivel'), 10);
+  box(po, 0.14, 0.1, 0.14, [CX[c], 1.98, -1.4], '#1b2226');
+});
+// ignição
+[1, 2, 3, 4].forEach(c => {
+  po = reg('bobina_' + c, [0, 1.9, 0]);
+  cyl(po, 0.16, 0.5, [CX[c], 2.42, -0.05], '#22292d', 'y', 14, true);
+  tube(po, [CX[c], 2.18, -0.05], [CX[c], 1.62, -0.05], 0.085, '#3a4348', 10);
+  box(po, 0.22, 0.14, 0.28, [CX[c], 2.62, -0.24], C('ignicao'));
+  po = reg('vela_' + c, [0, 1.1, 0]);
+  cyl(po, 0.06, 0.32, [CX[c], 1.42, -0.05], '#eef1f2', 'y', 8);
+  cyl(po, 0.1, 0.1, [CX[c], 1.25, -0.05], '#b9c2c7', 'y', 6, true);
+  cyl(po, 0.05, 0.16, [CX[c], 1.12, -0.05], '#7d878c', 'y', 8);
+});
+// arrefecimento
+po = reg('termostato', [-0.9, 0.2, 0.2]); cyl(po, 0.22, 0.32, [-1.96, 1.25, 0.15], C('arrefecimento'), 'x', 16, true);
+po = reg('sensor_ect', [-0.9, 0.7, 0.2]); cyl(po, 0.06, 0.22, [-1.95, 1.58, 0.42], '#b3bcc1', 'y', 8); box(po, 0.14, 0.12, 0.16, [-1.95, 1.74, 0.42], C('arrefecimento'));
+po = reg('bomba_dagua', [1.0, 0, 0.3]); cyl(po, 0.3, 0.16, [2.08, 0.45, 0.55], C('arrefecimento'), 'x', 16, true); cyl(po, 0.24, 0.1, [2.2, 0.45, 0.55], '#3a454b', 'x', 16);
+po = reg('radiador', [0, 0, 1.5]);
+box(po, 4.3, 2.2, 0.28, [-0.3, 0.3, 3.35], '#3f4b52'); box(po, 0.24, 2.3, 0.36, [-2.55, 0.3, 3.35], C('arrefecimento')); box(po, 0.24, 2.3, 0.36, [1.95, 0.3, 3.35], C('arrefecimento'));
+cyl(po, 0.85, 0.14, [-0.3, 0.3, 3.1], '#232b2f', 'z', 20);
+path(po, [[-2.12, 1.25, 0.15], [-2.35, 1.3, 0.8], [-2.35, 1.2, 3.1]], 0.09, '#2c3438');
+// escape (frente, +Z)
+po = reg('coletor_escape', [0, 0.2, 1.0]);
+[1, 2, 3, 4].forEach(c => tube(po, [CX[c], 1.35, 0.98], [CX[c] * 0.3, 0.95, 1.55], 0.12, '#9a6a57', 10));
+box(po, 2.9, 0.8, 0.08, [0, 1.15, 1.82], '#7b858a', [-12, 0, 0]);
+po = reg('catalisador', [0, -0.1, 1.5]); cyl(po, 0.34, 1.05, [0, 0.25, 1.68], C('escape'), 'y', 16, true);
+tube(po, [0, -0.3, 1.68], [0, -1.55, 0.9], 0.11, '#6e4a3e'); tube(po, [0, -1.55, 0.9], [0, -1.75, -3.2], 0.11, '#6e4a3e');
+po = reg('sonda_pre', [0.4, 0.7, 1.5]); tube(po, [0.42, 1.05, 1.95], [0.15, 0.88, 1.72], 0.065, '#cfd5d8', 8); box(po, 0.12, 0.12, 0.12, [0.48, 1.08, 2.0], C('escape'));
+po = reg('sonda_pos', [0.5, -0.4, 1.6]); tube(po, [0.42, -0.35, 2.05], [0.12, -0.4, 1.75], 0.065, '#cfd5d8', 8); box(po, 0.12, 0.12, 0.12, [0.48, -0.33, 2.1], C('escape'));
+// elétrica
+po = reg('alternador', [0.8, -0.3, 0.9]); cyl(po, 0.38, 0.6, [1.45, -0.2, 1.38], C('eletrico'), 'x', 18, true); cyl(po, 0.14, 0.12, [2.18, -0.2, 1.38], '#3a454b', 'x', 12);
+po = reg('bateria', [-0.6, 0.2, 0.5]); box(po, 0.95, 0.82, 0.62, [-3.05, 0.05, 1.45], '#272e33'); box(po, 0.97, 0.06, 0.64, [-3.05, 0.48, 1.45], C('eletrico'));
+cyl(po, 0.06, 0.1, [-3.35, 0.55, 1.62], '#e5534b', 'y', 8); cyl(po, 0.06, 0.1, [-2.75, 0.55, 1.62], '#1b2226', 'y', 8);
+po = reg('ecu', [-0.6, 0.5, -0.4]); box(po, 0.7, 0.14, 0.55, [-3.05, 0.72, -0.25], '#5c4a73'); box(po, 0.3, 0.1, 0.12, [-3.05, 0.8, -0.58], '#1b2226');
+po = reg('chicote', [0, 0.35, -0.35]);
+path(po, [[-2.95, 0.8, -0.55], [-2.3, 1.7, -0.6], [-1.6, 2.6, -0.48], [1.5, 2.6, -0.48], [1.55, 1.9, -1.2]], 0.045, '#40324f');
+path(po, [[-3.05, 0.5, 1.15], [-2.6, -0.1, 0.9], [-1.85, -0.6, 1.02]], 0.05, '#1b2226'); // cabo terra
+[1, 2, 3, 4].forEach(c => tube(po, [CX[c], 2.6, -0.48], [CX[c], 2.02, -1.4], 0.025, '#40324f', 6));
+po = reg('terra_ecu', [-0.5, 0.2, -0.2]); cyl(po, 0.07, 0.05, [-3.45, 0.62, -0.25], '#c9a14a', 'x', 10); tube(po, [-3.42, 0.62, -0.25], [-3.12, 0.74, -0.45], 0.03, '#1b2226', 6);
+cyl(po, 0.07, 0.05, [-1.95, -0.55, 1.02], '#c9a14a', 'x', 10);
+po = reg('fusiveis', [-0.6, 0.4, 0.3]); box(po, 0.5, 0.28, 0.38, [-3.05, 0.6, 0.62], '#3b2f4a'); box(po, 0.52, 0.05, 0.4, [-3.05, 0.76, 0.62], C('eletrico'));
+// fora do cofre (inset, fora de escala)
+po = reg('interruptor_freio', [0, 0, -0.4]); box(po, 0.3, 0.6, 0.06, [-1.85, -0.65, -3.95], '#3a454b', [-25, 0, 0]); cyl(po, 0.06, 0.22, [-1.85, -0.2, -4.05], C('eletrico'), 'z', 10);
+po = reg('obd', [0, 0, -0.4]); box(po, 0.5, 0.24, 0.16, [-2.3, 0.75, -4.0], C('eletrico')); cyl(po, 0.4, 0.04, [-2.3, 0.75, -4.0], '#6f4f97', 'z', 24);
+po = reg('pedal', [0, 0, -0.4]); box(po, 0.3, 0.6, 0.06, [-1.4, -0.65, -3.95], '#3a454b', [-25, 0, 0]); box(po, 0.2, 0.18, 0.14, [-1.4, -0.25, -4.1], C('ar'));
+po = reg('bomba_combustivel', [0, 0, -0.4]); cyl(po, 0.24, 0.62, [2.3, -1.3, -4.4], C('combustivel'), 'y', 14, true); box(po, 1.4, 0.45, 0.9, [2.3, -1.4, -4.4], '#232b2f');
+partObj.bomba_combustivel.mats.find(m => m.userData.hex === '#232b2f').transparent = true;
+partObj.bomba_combustivel.mats.find(m => m.userData.hex === '#232b2f').opacity = 0.35;
+// garante que toda peça dos dados tem geometria
+for (const id in partObj) partObj[id].mats.forEach(m => { m.userData.baseT = m.transparent; m.userData.baseO = m.opacity; });
+const missing = Object.keys(P).filter(id => !partObj[id]);
+if (missing.length) console.warn('Peças sem geometria:', missing);
+
+/* ---------- estado visual ---------- */
+const mode = { explode: false, xray: false, isolate: false, names: false };
+let explodeT = 0, explodeGoal = 0;
+let highlight = new Map(); // id -> rank (0 = sistema)
+let selected = null;
+let pulseUntil = 0;
+const labelsEl = document.getElementById('labels');
+let labelEls = [];
+
+function applyMaterials(time) {
+  const anyHL = highlight.size > 0;
+  const pulse = time < pulseUntil ? (0.55 + 0.45 * Math.sin(time / 140)) : 0.75;
+  for (const id in partObj) {
+    const o = partObj[id], isCover = !!P[id]?.cover || id === 'radiador';
+    const hl = highlight.has(id), sel = selected === id;
+    let visible = true;
+    if (mode.isolate) {
+      const focusSet = selected ? [selected] : [...highlight.keys()];
+      if (focusSet.length) visible = focusSet.includes(id);
+    }
+    o.group.visible = visible;
+    o.mats.forEach((m, i) => {
+      const base = o.base[i];
+      const dim = (anyHL || selected) && !hl && !sel;
+      m.color.copy(base).multiplyScalar(dim ? 0.38 : 1);
+      if (sel) m.emissive.set('#3fb6a8').multiplyScalar(0.55);
+      else if (hl) {
+        const r = highlight.get(id);
+        const col = r === 0 ? D.systems[P[id].sys].color : (r === 1 ? '#e5534b' : '#e8a33d');
+        const k = r === 0 ? 0.35 : Math.max(0.25, 0.85 - (r - 1) * 0.1) * pulse;
+        m.emissive.set(col).multiplyScalar(k);
+      } else m.emissive.setRGB(0, 0, 0);
+      const ghost = mode.xray && isCover && !sel;
+      const t = ghost || m.userData.baseT;
+      if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; }
+      m.opacity = ghost ? (hl ? 0.32 : 0.12) : m.userData.baseO;
+      m.depthWrite = !ghost;
+    });
+  }
+  internals.visible = mode.xray;
+  deco.visible = !mode.isolate || (!selected && highlight.size === 0);
+}
+function applyExplode() {
+  for (const id in partObj) { const o = partObj[id]; o.group.position.copy(o.explode).multiplyScalar(explodeT); }
+}
+
+/* ---------- câmera ---------- */
+let fly = null;
+function bboxOf(ids) {
+  const b = new THREE.Box3(), tmp = new THREE.Box3();
+  const savedT = explodeT; explodeT = explodeGoal; applyExplode();
+  ids.forEach(id => { const o = partObj[id]; if (o) { tmp.setFromObject(o.group); b.union(tmp); } });
+  explodeT = savedT; applyExplode();
+  return b;
+}
+function flyTo(ids, opts = {}) {
+  ids = ids.filter(id => partObj[id]); if (!ids.length) return;
+  const b = bboxOf(ids); if (b.isEmpty()) return;
+  const center = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
+  const radius = Math.max(size.length() / 2, 0.45);
+  const vfov = camera.fov * DEG, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const dist = Math.min(Math.max(radius / Math.sin(Math.min(vfov, hfov) / 2) * 1.15, 2.8), 22);
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.y < 0.25) { dir.y = 0.25; dir.normalize(); }
+  startFly(center.clone().add(dir.multiplyScalar(dist)), center);
+}
+function fitAll(instant) {
+  const ids = Object.keys(partObj).filter(id => !P[id].inset);
+  const b = bboxOf(ids), center = b.getCenter(new THREE.Vector3()), radius = b.getSize(new THREE.Vector3()).length() / 2;
+  const vfov = camera.fov * DEG, hfov = 2 * Math.atan(Math.tan(vfov / 2) * camera.aspect);
+  const dist = radius / Math.sin(Math.min(vfov, hfov) / 2) * 0.92;
+  const dir = HOME.pos.clone().sub(HOME.target).normalize();
+  const pos = center.clone().add(dir.multiplyScalar(dist));
+  if (instant) { camera.position.copy(pos); controls.target.copy(center); controls.update(); requestRender(); }
+  else startFly(pos, center);
+}
+function startFly(pos, target) {
+  fly = { t0: performance.now(), dur: 750, p0: camera.position.clone(), t0v: controls.target.clone(), p1: pos, t1: target };
+  requestRender();
+}
+
+/* ---------- rótulos ---------- */
+const anchorCache = {};
+function anchorOf(id) {
+  const o = partObj[id]; const b = new THREE.Box3().setFromObject(o.group);
+  const c = b.getCenter(new THREE.Vector3()); c.y = b.max.y + 0.12; return c;
+}
+function buildLabels() {
+  labelsEl.textContent = ''; labelEls = [];
+  const add = (id, text, cls) => { const el = document.createElement('div'); el.className = 'lbl ' + cls; el.textContent = text; labelsEl.appendChild(el); labelEls.push({ id, el }); };
+  const ranked = new Map();
+  highlight.forEach((r, id) => { if (r > 0) ranked.set(id, r); });
+  ranked.forEach((r, id) => add(id, String(r), 'rank' + (r === 1 ? ' r1' : '')));
+  if (selected) add(selected, P[selected].name, 'sel');
+  for (const id in P) {
+    if (P[id].inset && id !== selected && !ranked.has(id) && (mode.names || (!selected && !highlight.size))) add(id, P[id].name.split(' (')[0] + ' · fora do cofre', 'inset small');
+    else if (mode.names && id !== selected && !ranked.has(id)) add(id, P[id].name.split(' (')[0], 'small');
+  }
+}
+const v3 = new THREE.Vector3();
+function updateLabels() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  labelEls.forEach(({ id, el }) => {
+    const o = partObj[id]; if (!o || !o.group.visible) { el.style.display = 'none'; return; }
+    v3.copy(anchorOf(id)).project(camera);
+    const off = camera.view && camera.view.enabled ? camera.view.offsetY : 0;
+    if (v3.z > 1) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.style.transform = `translate(-50%,-50%) translate(${(v3.x * 0.5 + 0.5) * w}px, ${(-v3.y * 0.5 + 0.5) * h - off * 0}px)`;
+  });
+}
+
+/* ---------- renderização sob demanda ---------- */
+let pending = false;
+function requestRender() { if (!pending) { pending = true; requestAnimationFrame(frame); } }
+controls.addEventListener('change', requestRender);
+function frame(now) {
+  pending = false;
+  let again = false;
+  if (fly) {
+    const k = Math.min(1, (now - fly.t0) / fly.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0v, fly.t1, e);
+    if (k >= 1) fly = null; else again = true;
+  }
+  if (Math.abs(explodeT - explodeGoal) > 0.001) { explodeT += (explodeGoal - explodeT) * 0.18; if (Math.abs(explodeT - explodeGoal) < 0.002) explodeT = explodeGoal; applyExplode(); again = true; }
+  if (now < pulseUntil) again = true;
+  controls.update();
+  applyMaterials(now);
+  renderer.render(scene, camera);
+  updateLabels();
+  if (again) requestRender();
+}
+
+/* ---------- tamanho e deslocamento por causa do painel ---------- */
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const sheetH = parseFloat(getComputedStyle(document.getElementById('sheet')).height) || 0;
+  const wide = window.matchMedia('(min-width:900px)').matches;
+  const offY = wide ? 0 : Math.min(sheetH, h * 0.8) / 2 - 30;
+  if (offY > 0) camera.setViewOffset(w, h, 0, offY, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  requestRender();
+}
+window.addEventListener('resize', resize);
+
+/* ---------- toque / seleção ---------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => {
+  if (!down) return; const d = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t; down = null;
+  if (d > 8 || dt > 600) return;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const cand = pickables.filter(m => {
+    const o = partObj[m.userData.part]; if (!o.group.visible) return false;
+    if (mode.xray && (P[m.userData.part].cover || m.userData.part === 'radiador') && selected !== m.userData.part) return false;
+    return true;
+  });
+  const hit = ray.intersectObjects(cand, false)[0];
+  window.J3_3D._onPick(hit ? hit.object.userData.part : null);
+});
+
+/* ---------- adaptador para a interface ---------- */
+const adapter = {
+  setMode(m) {
+    Object.assign(mode, m); explodeGoal = mode.explode ? 1 : 0;
+    buildLabels(); requestRender();
+  },
+  highlight(list, steady) {
+    highlight = new Map();
+    list.forEach(x => { if (!highlight.has(x.id) || highlight.get(x.id) > x.rank) highlight.set(x.id, x.rank); });
+    if (list.length) selected = null;
+    pulseUntil = steady || !list.length ? 0 : performance.now() + 3500;
+    buildLabels(); requestRender();
+  },
+  select(id) { selected = id && partObj[id] ? id : null; buildLabels(); requestRender(); },
+  fly(ids) { flyTo(ids); },
+  reset() { fitAll(false); },
+  resize,
+  _debug: { partObj, scene, camera, renderer, missing }
+};
+resize();
+fitAll(true);
+buildLabels();
+statusEl.hidden = true;
+window.J3_3D._attachScene(adapter);
+requestRender();
+</script>
+</body>
+</html>
