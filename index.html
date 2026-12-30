@@ -27,6 +27,22 @@ pre{overflow-x:auto;white-space:pre-wrap;font-size:13px;background:#0b0f10;paddi
 </head>
 <body>
 <style>
+#rmBanner[hidden]{display:none!important}
+body.rm-on{padding-top:92px}
+.rmtile small b{color:var(--ok)}
+#rmFirst ol{margin:8px 0 0;padding-left:22px}#rmFirst li{margin:6px 0;font-size:16px}
+#rmSec label{display:block;margin-top:10px}
+#rmSec input,#rmSec select{display:block;width:100%;min-height:44px;font-size:16px;background:#0b0f10;color:var(--ink);border:1px solid var(--ln);border-radius:10px;padding:0 10px;margin-top:4px}
+#rmMsg.ok{color:var(--ok)}#rmMsg.err{color:var(--bad)}
+</style>
+<!-- Modo remoto: faixa roxa fixa no topo, visível em todas as telas enquanto ligado -->
+<div id="rmBanner" hidden role="status" style="position:fixed;left:0;right:0;top:0;z-index:9999;background:#5b21b6;color:#fff;padding:10px 12px;box-shadow:0 2px 8px #0006">
+ <div style="display:flex;gap:10px;align-items:center">
+  <div style="flex:1;min-width:0"><b id="rmBannerTxt">Modo remoto ligado</b><div id="rmBannerSub" style="font-size:13px;opacity:.9"></div></div>
+  <button id="rmBannerStop" style="background:#dc2626;color:#fff;font-size:18px;font-weight:700;padding:14px 16px;border:0;border-radius:10px;min-width:44%">Parar modo remoto</button>
+ </div>
+</div>
+<style>
 header{background:#0b0f10;border-bottom:1px solid var(--ln)}
 header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 header h1{font-size:30px}
@@ -110,6 +126,23 @@ details.adv>section>h2{display:none}
 <button class="big" data-go="dtc"><span class="ic" aria-hidden="true">!</span>Códigos de falha<small>Ler, ver o que significam e apagar com segurança.</small></button>
 </nav>
 <div class="cldwrap"><button class="big cld" id="bCldHome" disabled><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small id="cldHomeSm">Faça uma leitura primeiro (check-up, códigos ou gravação). Depois o Claude lê tudo de uma vez.</small></button></div>
+<div class="cldwrap"><button class="big cld rmtile" id="rmTile" data-goel="rmSec"><span class="ic" aria-hidden="true">&#8644;</span>Modo remoto (Claude)<small id="rmTileSm">desligado</small></button>
+<div class="row" style="margin-top:8px"><button class="pri" id="rmTileOn" hidden>Ligar</button><button class="dan" id="rmTileOff" hidden>Parar modo remoto</button></div></div>
+<details class="adv" id="rmFirst"><summary>Primeira vez no modo remoto</summary>
+<section class="card">
+<p class="mut">Com o modo remoto ligado, o Claude pede leituras e o app responde sozinho. Só leitura: ele nunca apaga códigos nem muda nada no carro. Você faz isto uma vez:</p>
+<ol>
+<li>Abra <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (entre na sua conta do GitHub, se pedir).</li>
+<li>Em <b>Token name</b> escreva <b>J3 Diag celular</b>. Em <b>Expiration</b> escolha <b>30 days</b>.</li>
+<li>Em <b>Repository access</b> marque <b>Only select repositories</b> e escolha só <b>marciadias2025/j3-diag-relay</b>.</li>
+<li>Em <b>Permissions</b> &rsaquo; <b>Repository permissions</b>, em <b>Contents</b> escolha <b>Read and write</b>. Não mexa no resto.</li>
+<li>Toque em <b>Generate token</b> e copie o código (começa com <b>github_pat_</b>). <b>Não mande esse código no chat nem para ninguém.</b></li>
+<li>Volte aqui, abra <button class="lnk" data-goel="rmSec">Avançado &rsaquo; Modo remoto</button>, cole o código e toque em <b>Salvar neste celular</b>.</li>
+<li>Toque em <b>Testar conexão</b>. Se der certo, conecte o adaptador e toque em <b>Ligar</b>.</li>
+</ol>
+<p class="mut">Depois de 30 dias o código vence: é só criar outro do mesmo jeito. Deixe o app aberto com a tela ligada enquanto o modo remoto estiver ligado.</p>
+</section>
+</details>
 <style>
 .alert{border-left:4px solid var(--warn)}
 .alert b{color:var(--warn)}
@@ -133,7 +166,7 @@ details.adv>section>h2{display:none}
 <div class="row" style="margin-top:10px"><button id="bDisc" disabled>Desconectar</button><span id="proto" class="mut"></span></div>
 <div id="protoAsk" hidden class="card" style="border-color:var(--warn)"><b>O carro não respondeu nos protocolos da linha K.</b><p class="mut">Posso deixar o adaptador procurar sozinho entre todos os protocolos. Isso manda sinais de teste para vários módulos do carro, por isso só faça com o <b>motor desligado e a chave ligada</b>.</p><div class="row"><button id="bProtoYes">Procurar sozinho agora</button><button id="bProtoNo">Agora não</button></div></div>
 </section>
-<button class="advbtn" data-go="adv">Avançado<small>Teste da central, óleo, modo seguro, prontuário, privacidade, console</small></button>
+<button class="advbtn" data-go="adv">Avançado<small>Teste da central, óleo, modo seguro, modo remoto, prontuário, privacidade, console</small></button>
 <p class="mut foot"><span class="appver"></span> · <button class="lnk" data-goel="termsSec">Termos de uso</button> · <button class="lnk" id="bOnbOpen2">Como usar</button></p>
 </div>
 <div class="view" id="v_auto" hidden>
@@ -393,10 +426,44 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <p id="prMsg" class="mut"></p>
 </section>
 </details>
+<details class="adv" id="adv_rm"><summary>Modo remoto (Claude)</summary>
+<section class="card" id="rmSec">
+ <h2 style="font-size:20px">Modo remoto (Claude)</h2>
+ <p>Com o modo remoto ligado, o Claude manda <b>pedidos de leitura</b> e este app executa e devolve os resultados, sem você tocar em nada. Deixe o app aberto, a tela ligada e o adaptador conectado.</p>
+ <p class="mut"><b>O que o Claude pode pedir:</b> ler códigos, ler valores do motor, acompanhar valores ao vivo (até 2 min), falhas por cilindro, identificação da central, prontidão, avaliação do adaptador, começar/parar gravação, enviar gravação e pacote. <b>O que ele NÃO pode:</b> apagar códigos, mudar nada na central, mandar comandos livres ao adaptador. Tudo que chega fora dessa lista é recusado e avisado.</p>
+ <label>Repositório do canal (privado)
+  <input id="rmRepo" value="marciadias2025/j3-diag-relay" placeholder="marciadias2025/j3-diag-relay" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <label>Token do GitHub (fine-grained, só esse repositório)
+  <input id="rmTok" type="password" placeholder="cole aqui o token (github_pat_…)" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+ <label>Desligar sozinho depois de
+  <select id="rmMin"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">2 horas</option></select></label>
+ <div class="row">
+  <button id="rmSave">Salvar neste celular</button>
+  <button id="rmTest">Testar conexão</button>
+ </div>
+ <p>Estado: <b id="rmState">desligado</b></p>
+ <div class="row">
+  <button id="rmStart" class="pri">Ligar modo remoto</button>
+  <button id="rmStop" class="dan" hidden>Parar modo remoto</button>
+ </div>
+ <p id="rmMsg" aria-live="polite"></p>
+ <details>
+  <summary>Privacidade (LGPD) — leia</summary>
+  <ul>
+   <li>O token fica <b>só neste celular</b>. Nunca cole o token no chat do Claude nem mande para ninguém.</li>
+   <li>Os dados do carro (códigos, leituras, placa/VIN mascarados conforme sua escolha no app) vão para um repositório <b>privado</b> no <b>seu</b> GitHub. O GitHub (empresa dos EUA) guarda esses dados. O app se recusa a usar repositório público.</li>
+   <li>O token só abre esse único repositório (permissão "Contents"), não o resto da sua conta.</li>
+   <li>Você pode parar a qualquer momento (botão grande vermelho), apagar o token daqui ("Apagar token") e cancelar o token no GitHub. Para apagar os dados, apague o repositório no GitHub.</li>
+   <li>O Claude só age quando há uma conversa rodando com ele; entre uma conversa e outra, nada é pedido.</li>
+  </ul>
+ </details>
+ <button id="rmWipe" class="dan">Apagar token deste celular</button>
+</section>
+</details>
 <details class="adv" id="adv_priv"><summary>Seus dados (privacidade)</summary>
 <section class="card" id="privSec">
 <h2 style="font-size:20px">Seus dados (privacidade)</h2>
-<p class="mut">O J3 Diag não tem conta, login nem servidor. Tudo o que ele guarda (histórico de códigos, consertos, caixa-preta, check-ups, avaliação do adaptador, protocolo, etiqueta da central, placa, km e chassi) fica <b>só neste celular</b>, no armazenamento deste navegador. Nada sai daqui a não ser quando você mesmo copia, exporta ou imprime um relatório. A página só baixa a fonte das letras do Google Fonts: nenhum dado do carro vai junto, mas, como em qualquer site, o Google recebe o endereço IP e o tipo de navegador do celular. Sem internet o app usa a fonte do próprio celular. Placa e chassi são opcionais e saem mascarados nos relatórios, a menos que você marque para mostrar. Seus direitos pela LGPD (ver, levar e apagar seus dados) você exerce aqui mesmo, nos botões abaixo.</p>
+<p class="mut">O J3 Diag não tem conta, login nem servidor. Tudo o que ele guarda (histórico de códigos, consertos, caixa-preta, check-ups, avaliação do adaptador, protocolo, etiqueta da central, placa, km e chassi) fica <b>só neste celular</b>, no armazenamento deste navegador. Nada sai daqui a não ser quando você mesmo copia, exporta ou imprime um relatório, ou quando liga o Modo remoto (aí as leituras que o Claude pedir vão para um repositório privado seu no GitHub; o token fica só neste celular e não sai na exportação). A página só baixa a fonte das letras do Google Fonts: nenhum dado do carro vai junto, mas, como em qualquer site, o Google recebe o endereço IP e o tipo de navegador do celular. Sem internet o app usa a fonte do próprio celular. Placa e chassi são opcionais e saem mascarados nos relatórios, a menos que você marque para mostrar. Seus direitos pela LGPD (ver, levar e apagar seus dados) você exerce aqui mesmo, nos botões abaixo.</p>
 <div class="row"><button id="bExport">Exportar todos os meus dados (JSON)</button><button class="dan" id="bWipe">Apagar todos os dados do app</button></div>
 <div id="wipeBox" hidden class="card" style="border-color:var(--bad)"><b>Apagar tudo mesmo?</b><p class="mut">Some deste celular: histórico de códigos, consertos, capturas da caixa-preta, check-ups, avaliação e estatísticas do adaptador, protocolo memorizado, etiqueta da central, placa, km, chassi, peças trocadas, teste A/B e o que o assistente aprendeu. <b>Não dá para desfazer.</b> Se quiser guardar, exporte antes.</p><div class="row"><button class="dan" id="bWipeYes">Sim, apagar tudo</button><button id="bWipeNo">Cancelar</button></div></div>
 <p id="privMsg" class="mut"></p>
@@ -443,7 +510,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 <p><b>Sem vínculo com a JAC.</b> O J3 Diag não é afiliado, autorizado nem patrocinado pela JAC Motors nem pelos fabricantes de adaptadores. As marcas citadas são de seus donos.</p>
 <p><b>Não use dirigindo.</b> Conecte e comece a gravar com o carro parado. Quem dirige não mexe no celular. Testes com o motor ligado só ao ar livre ou com a garagem aberta (monóxido de carbono).</p>
 <p><b>Apagar códigos</b> só com o carro parado e o motor desligado (o app confere). Apagar não conserta defeito.</p>
-<p><b>Privacidade, em resumo.</b> Sem conta, login nem servidor. O que o app guarda fica só neste celular, e você pode exportar ou apagar tudo em "Seus dados". A fonte das letras vem do Google Fonts, que recebe o endereço IP e o tipo de navegador. O relatório só sai do celular quando você copia, baixa ou compartilha.</p>
+<p><b>Privacidade, em resumo.</b> Sem conta, login nem servidor. O que o app guarda fica só neste celular, e você pode exportar ou apagar tudo em "Seus dados". A fonte das letras vem do Google Fonts, que recebe o endereço IP e o tipo de navegador. O relatório só sai do celular quando você copia, baixa ou compartilha. Com o Modo remoto ligado, as leituras pedidas pelo Claude vão para um repositório privado seu no GitHub (empresa dos EUA) até você desligar.</p>
 </div>
 </section>
 </details>
@@ -468,8 +535,551 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 </div></div>
 <div id="printArea" hidden></div>
 
+<script id="j3remote">
+/* J3 Diag — MODO REMOTO v1 (protocolo "caixa de correio" em arquivos)
+ * Canal entre o app (celular, no carro) e o Claude: repositório PRIVADO no GitHub (padrão marciadias2025/j3-diag-relay), ramo main.
+ *   commands/<id>.json                          o Claude escreve (git push)  -> o app lê (Contents API, ~7 s, ETag: 304 não gasta cota)
+ *   results/<id>.ack.json                       o app escreve: recebido / recusado / expirado
+ *   results/<id>.json                           o app escreve: resultado final
+ *   telemetry/<AAAA-MM-DD>/<sessão>-<seq>.json  o app escreve: lote de leituras da gravação (no máx. 1 a cada 30 s)
+ *   state/app.json                              o app sobrescreve: hello / batimento (60 s) / bye
+ * Só comandos de LEITURA da lista branca. Nunca apaga códigos, nunca manda texto livre ao adaptador.
+ * Token: fine-grained, só esse repositório, só "Contents: Read and write". Fica só no celular (localStorage).
+ * Funciona no navegador (window.J3Remote) e no Node (testes).
+ */
+(function (root, factory) {
+  const M = factory();
+  if (typeof module === 'object' && module.exports) module.exports = M; else root.J3Remote = M;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const PROTO = 1;
+  const API = 'https://api.github.com';
+  const BRANCH = 'main';
+  const DEFAULT_REPO = 'marciadias2025/j3-diag-relay';
+  const CFG_KEY = 'j3diag_remote_v1', SEEN_KEY = 'j3diag_remote_seen_v1';
+  const LIMITS = {
+    fileMax: 900000,           /* resultado: no máx. ~900 KB por arquivo */
+    maxLifeMs: 15 * 60e3,      /* um comando vale no máximo 15 min */
+    futureMs: 2 * 60e3,        /* ts no futuro além disso = relógio errado ou forjado */
+    preSessionMs: 10e3,        /* comando criado antes de ligar o modo remoto nunca executa */
+    sampleMaxS: 120, pidsMax: 12, samplePidsMax: 8,
+    hzK: 2, hzCan: 5,          /* ciclos por segundo: linha K no máximo 2 */
+    outMax: 40, cmdQueueMax: 5, seenMax: 500, minutesMax: 180, logMax: 2000, newFilesPerPoll: 5,
+  };
+  const DEF = { pollMs: 7000, telemetryMs: 30000, heartbeatMs: 60000, minutes: 30 };
+
+  /* lista branca: nome -> {label (aparece na tela), bus (usa o carro?), keys (argumentos aceitos)} */
+  const CMDS = {
+    ping:            { label: 'ver se o app está ativo', bus: false, keys: [] },
+    read_dtc:        { label: 'ler códigos de falha (03, 07, 0A)', bus: true, keys: [] },
+    read_pids:       { label: 'ler valores do motor', bus: true, keys: ['pids'] },
+    sample:          { label: 'acompanhar valores ao vivo', bus: true, keys: ['pids', 'seconds', 'hz'] },
+    mode06:          { label: 'ler falhas por cilindro (modo 06)', bus: true, keys: [] },
+    mode09:          { label: 'ler identificação da central (modo 09)', bus: true, keys: [] },
+    readiness:       { label: 'ler prontidão dos autotestes', bus: true, keys: [] },
+    adapter_eval:    { label: 'avaliar o adaptador', bus: false, keys: [] },
+    start_recording: { label: 'começar a gravar', bus: false, keys: [] },
+    stop_recording:  { label: 'parar a gravação', bus: false, keys: [] },
+    get_log:         { label: 'enviar a gravação', bus: false, keys: ['last', 'since', 'events'] },
+    get_package:     { label: 'enviar o pacote de diagnóstico', bus: false, keys: [] },
+  };
+  const FORBIDDEN = /clear|apag|erase|reset|write|raw|^at|^st|^vt|^0?4$|flash|program|actuat|routine|security/i;
+  const PID_RE = /^[0-9A-F]{2}$/;
+  const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+  const FILE_RE = /^([A-Za-z0-9_-]{6,64})\.json$/;
+  const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
+
+  /* ---------- base64 utf-8 (navegador e Node) ---------- */
+  function b64enc(str) {
+    if (typeof Buffer !== 'undefined') return Buffer.from(str, 'utf8').toString('base64');
+    const b = new TextEncoder().encode(str); let bin = '';
+    for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function b64dec(b64) {
+    const clean = String(b64 || '').replace(/\s/g, '');
+    if (typeof Buffer !== 'undefined') return Buffer.from(clean, 'base64').toString('utf8');
+    const bin = atob(clean), b = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(b);
+  }
+  function parseObj(txt) { try { const o = JSON.parse(txt); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch (e) { return null; } }
+  /* resultado grande demais: corta as leituras mais antigas até caber; se ainda não couber, vira erro */
+  function fitSize(obj) {
+    let txt = JSON.stringify(obj, null, 1);
+    if (txt.length <= LIMITS.fileMax) return txt;
+    const d = obj.data, rows = d && d.rows;
+    if (rows && Array.isArray(rows.data)) {
+      while (txt.length > LIMITS.fileMax && rows.data.length > 10) { rows.data = rows.data.slice(Math.floor(rows.data.length / 4)); d.truncated = true; txt = JSON.stringify(obj); }
+    }
+    if (txt.length > LIMITS.fileMax) txt = JSON.stringify(Object.assign({}, obj, { ok: false, data: null, error: 'resultado grande demais (' + txt.length + ' bytes); peça menos (ex.: get_log com last menor)' }));
+    return txt;
+  }
+
+  /* ---------- validação de comando ---------- */
+  function validateCommand(o, fileId) {
+    if (!o || o.v !== PROTO || o.type !== 'command') return { ok: false, err: 'formato inválido (precisa v:1, type:"command")' };
+    if (typeof o.id !== 'string' || !ID_RE.test(o.id)) return { ok: false, err: 'id inválido' };
+    if (fileId && o.id !== fileId) return { ok: false, err: 'id diferente do nome do arquivo' };
+    if (!Number.isFinite(o.ts) || !Number.isFinite(o.expires)) return { ok: false, err: 'ts/expires inválidos (ms desde 1970)' };
+    if (typeof o.cmd !== 'string') return { ok: false, err: 'cmd ausente' };
+    const def = Object.prototype.hasOwnProperty.call(CMDS, o.cmd) ? CMDS[o.cmd] : null;
+    if (!def) return { ok: false, err: (FORBIDDEN.test(o.cmd) ? 'comando PROIBIDO no modo remoto: ' : 'comando fora da lista permitida: ') + o.cmd.slice(0, 40) };
+    const a = o.args == null ? {} : o.args;
+    if (typeof a !== 'object' || Array.isArray(a)) return { ok: false, err: 'args inválidos' };
+    for (const k of Object.keys(a)) if (!def.keys.includes(k)) return { ok: false, err: 'argumento não aceito: ' + k.slice(0, 30) };
+    const n = {};
+    if (o.cmd === 'read_pids' || o.cmd === 'sample') {
+      const max = o.cmd === 'sample' ? LIMITS.samplePidsMax : LIMITS.pidsMax;
+      if (!Array.isArray(a.pids) || !a.pids.length || a.pids.length > max) return { ok: false, err: 'pids: lista de 1 a ' + max };
+      n.pids = [];
+      for (const p of a.pids) {
+        const u = String(p).toUpperCase();
+        if (!PID_RE.test(u)) return { ok: false, err: 'PID inválido: ' + String(p).slice(0, 10) };
+        if (!n.pids.includes(u)) n.pids.push(u);
+      }
+    }
+    if (o.cmd === 'sample') {
+      const s = a.seconds == null ? 30 : a.seconds, hz = a.hz == null ? 1 : a.hz;
+      if (!Number.isFinite(s) || s < 1 || s > LIMITS.sampleMaxS) return { ok: false, err: 'seconds: 1 a ' + LIMITS.sampleMaxS };
+      if (!Number.isFinite(hz) || hz <= 0 || hz > LIMITS.hzCan) return { ok: false, err: 'hz: até ' + LIMITS.hzCan + ' (linha K: o app limita a ' + LIMITS.hzK + ')' };
+      n.seconds = Math.round(s); n.hz = hz;
+    }
+    if (o.cmd === 'get_log') {
+      const last = a.last == null ? 300 : a.last;
+      if (!Number.isInteger(last) || last < 1 || last > LIMITS.logMax) return { ok: false, err: 'last: 1 a ' + LIMITS.logMax };
+      if (a.since != null && !Number.isFinite(a.since)) return { ok: false, err: 'since inválido' };
+      n.last = last; n.since = a.since == null ? null : a.since; n.events = a.events !== false;
+    }
+    return { ok: true, args: n, def };
+  }
+
+  /* ---------- números compactos ---------- */
+  const r2 = v => (typeof v === 'number' && isFinite(v) ? Math.round(v * 100) / 100 : v == null ? null : v);
+  function compactRows(rows) {
+    if (!rows.length) return { t0: null, cols: [], data: [] };
+    const cols = []; for (const r of rows) for (const k of Object.keys(r)) if (k !== 't' && !cols.includes(k)) cols.push(k);
+    const t0 = rows[0].t;
+    return { t0, cols: ['dt_ms'].concat(cols), data: rows.map(r => [r.t - t0].concat(cols.map(k => (r[k] === undefined ? null : r2(r[k]))))) };
+  }
+  const day = t => new Date(t).toISOString().slice(0, 10);
+
+  /* ---------- núcleo ---------- */
+  function create(opts) {
+    opts = opts || {};
+    const hooks = opts.hooks || {};
+    const fetchFn = opts.fetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+    const store = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    const now = opts.now || (() => Date.now());
+    const sleep = opts.sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    const timers = opts.timers || { set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t) };
+    const onEvent = opts.onEvent || (() => {});
+    const cfgT = Object.assign({}, DEF, opts.timing || {});
+
+    const S = {
+      on: false, cfg: null, etag: null, sessionStart: 0, until: 0, skew: 0, backoffUntil: 0, fails: 0,
+      out: [], cmdQ: [], running: null, runP: null, seen: [], lastPoll: 0, lastTele: 0, lastBeat: 0, lastRowT: 0,
+      seq: 0, timer: null, startedRecording: false, session: null, stateSha: null, lastErr: '', rate: null,
+      stats: { polls: 0, p304: 0, puts: 0, cmds: 0, rejected: 0 }, lastCmd: null, lastOk: 0,
+    };
+
+    /* --- armazenamento local --- */
+    function lsGet(k) { try { const v = store && store.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+    function lsSet(k, v) { try { store && store.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+    function lsDel(k) { try { store && store.removeItem(k); } catch (e) {} }
+    function loadCfg() {
+      const o = lsGet(CFG_KEY);
+      if (!o || typeof o.repo !== 'string' || typeof o.token !== 'string') return null;
+      return { repo: o.repo, token: o.token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +o.minutes || DEF.minutes)) };
+    }
+    function saveCfg(repo, token, minutes) {
+      repo = String(repo || DEFAULT_REPO).trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
+      token = String(token || '').trim();
+      if (!REPO_RE.test(repo)) return { ok: false, err: 'Repositório no formato usuario/nome (ex.: ' + DEFAULT_REPO + ').' };
+      if (/^ghp_/.test(token)) return { ok: false, err: 'Esse é um token "clássico", que abre a conta toda. Crie um token fine-grained (começa com github_pat_) só para o repositório do canal.' };
+      if (!/^github_pat_[A-Za-z0-9_]{20,}$/.test(token)) return { ok: false, err: 'Isso não parece um token fine-grained do GitHub (começa com github_pat_).' };
+      const c = { repo, token, minutes: Math.min(LIMITS.minutesMax, Math.max(5, +minutes || DEF.minutes)) };
+      if (!lsSet(CFG_KEY, c)) return { ok: false, err: 'Não consegui guardar no celular (armazenamento bloqueado?).' };
+      S.cfg = c; return { ok: true };
+    }
+    function wipeToken() { if (S.on) stop('token apagado'); S.out = []; lsDel(CFG_KEY); lsDel(SEEN_KEY); S.seen = []; S.cfg = null; S.etag = null; S.stateSha = null; emit('wiped'); }
+    S.seen = (lsGet(SEEN_KEY) || []).filter(x => typeof x === 'string').slice(-LIMITS.seenMax);
+    function markSeen(id) { if (S.seen.includes(id)) return; S.seen.push(id); if (S.seen.length > LIMITS.seenMax) S.seen = S.seen.slice(-LIMITS.seenMax); lsSet(SEEN_KEY, S.seen); }
+
+    function emit(type, extra) { try { onEvent(Object.assign({ type }, extra || {}), status()); } catch (e) {} }
+    const serverNow = () => now() + S.skew;
+    const rp = () => '/repos/' + S.cfg.repo;
+
+    /* --- chamada à API do GitHub, com controle de cota e de rede --- */
+    async function api(method, path, body, etag) {
+      if (!S.cfg) S.cfg = loadCfg();
+      if (!S.cfg) return { status: 0, nocfg: true };
+      if (now() < S.backoffUntil) return { status: 0, backoff: true };
+      const h = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + S.cfg.token, 'X-GitHub-Api-Version': '2022-11-28' };
+      if (etag) h['If-None-Match'] = etag;
+      if (body !== undefined) h['Content-Type'] = 'application/json';
+      let res;
+      try {
+        res = await fetchFn(API + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+      } catch (e) {
+        S.fails++; S.backoffUntil = now() + Math.min(120e3, 5000 * Math.pow(2, Math.min(S.fails - 1, 5)));
+        S.lastErr = 'sem internet (' + ((e && e.message) || 'falha de rede') + ')'; emit('offline');
+        return { status: 0, offline: true };
+      }
+      const hd = k => (res.headers && typeof res.headers.get === 'function' ? res.headers.get(k) : null);
+      const date = hd('date'); if (date) { const d = Date.parse(date); if (isFinite(d)) S.skew = d - now(); }
+      const rem = hd('x-ratelimit-remaining'), reset = hd('x-ratelimit-reset');
+      if (rem != null) S.rate = { remaining: +rem, reset: +reset || null };
+      if (res.status === 403 || res.status === 429) {
+        let msg = ''; try { msg = ((await res.json()) || {}).message || ''; } catch (e) {}
+        const ra = +hd('retry-after');
+        if (rem === '0' && reset) S.backoffUntil = Math.max(now() + 5000, (+reset * 1000) - S.skew + 1000);
+        else if (ra > 0) S.backoffUntil = now() + ra * 1000;
+        else if (res.status === 403 && !/rate limit/i.test(msg)) {
+          S.lastErr = 'GitHub recusou (403): o token não tem "Contents: Read and write" neste repositório';
+          emit('error', { fatal: true }); return { status: 403, fatal: true };
+        } else { S.fails++; S.backoffUntil = now() + Math.min(15 * 60e3, 60e3 * Math.pow(2, Math.min(S.fails - 1, 4))); }
+        S.lastErr = 'limite do GitHub atingido; esperando ' + Math.round((S.backoffUntil - now()) / 1000) + ' s'; emit('ratelimit');
+        return { status: res.status, limited: true };
+      }
+      S.fails = 0;
+      if (res.status < 400) S.lastOk = now(); /* último contato bom com o GitHub (mostrado na tela) */
+      if (res.status === 304) return { status: 304, etag };
+      let json = null; try { json = res.status === 204 ? null : await res.json(); } catch (e) {}
+      return { status: res.status, json, etag: hd('etag') };
+    }
+    async function getFile(path) {
+      const r = await api('GET', rp() + '/contents/' + path + '?ref=' + BRANCH);
+      if (r.status !== 200 || !r.json || r.json.type !== 'file') return { status: r.status, r };
+      return { status: 200, sha: r.json.sha, text: b64dec(r.json.content) };
+    }
+    async function putFile(path, text, sha) {
+      const body = { message: 'j3r: ' + path, content: b64enc(text), branch: BRANCH };
+      if (sha) body.sha = sha;
+      return api('PUT', rp() + '/contents/' + path, body);
+    }
+
+    /* --- teste (botão "Testar conexão"): só leitura --- */
+    async function test() {
+      S.cfg = loadCfg(); if (!S.cfg) return { ok: false, msg: 'Cole o token e toque em Salvar.' };
+      S.backoffUntil = 0;
+      const r = await api('GET', rp());
+      if (r.offline) return { ok: false, msg: 'Sem internet no celular.' };
+      if (r.status === 401) return { ok: false, msg: 'Token inválido, vencido ou apagado no GitHub. Crie outro e cole aqui.' };
+      if (r.status === 404) return { ok: false, msg: 'Repositório não encontrado, ou o token não foi liberado para ele.' };
+      if (r.status !== 200 || !r.json) return { ok: false, msg: 'GitHub respondeu ' + r.status + '. ' + S.lastErr };
+      if (r.json.private !== true) return { ok: false, msg: 'O repositório do canal está PÚBLICO. Torne-o privado antes de usar (os dados do carro ficariam visíveis para qualquer um).' };
+      const c = await api('GET', rp() + '/contents/commands?ref=' + BRANCH);
+      if (c.fatal || c.status === 403) return { ok: false, msg: 'O token não pode ler os arquivos. Ele precisa de "Contents: Read and write" neste repositório.' };
+      if (c.status !== 200 && c.status !== 404) return { ok: false, msg: 'Não consegui ler a pasta commands (' + (c.status || S.lastErr) + ').' };
+      return { ok: true, msg: 'Leitura ok: repositório privado e acessível. A escrita é testada ao ligar o modo remoto.', rate: S.rate };
+    }
+
+    /* --- ligar / desligar --- */
+    async function start(minutes) {
+      if (S.on) return { ok: true, msg: 'Já está ligado.' };
+      S.cfg = loadCfg(); if (!S.cfg) return { ok: false, msg: 'Configure o token primeiro.' };
+      S.backoffUntil = 0; S.fails = 0;
+      const t = await test(); if (!t.ok) return t;
+      const mins = Math.min(LIMITS.minutesMax, Math.max(1, +minutes || S.cfg.minutes));
+      S.sessionStart = serverNow(); S.until = now() + mins * 60e3; S.session = 'r' + S.sessionStart.toString(36);
+      S.etag = null; S.cmdQ = []; S.out = []; S.startedRecording = false; S.seq = 0;
+      S.lastTele = now(); S.lastBeat = now(); S.lastPoll = 0; S.lastRowT = now() - 1;
+      /* escreve state/app.json: confirma a permissão de escrita antes de dizer "ligado" */
+      const w = await writeState({ type: 'hello', commands: Object.keys(CMDS), until: new Date(serverNow() + mins * 60e3).toISOString() });
+      if (!w.ok) return { ok: false, msg: w.msg };
+      S.on = true; emit('started'); schedule(0);
+      return { ok: true, msg: 'Modo remoto ligado por ' + mins + ' min.' };
+    }
+    async function writeState(m) {
+      const doc = JSON.stringify(Object.assign({ v: PROTO, ts: serverNow(), at: new Date(serverNow()).toISOString(), session: S.session, app: safe(() => hooks.appVer()) || '?', state: appState() }, m), null, 1);
+      for (let i = 0; i < 2; i++) {
+        if (!S.stateSha) {
+          const g = await getFile('state/app.json');
+          if (g.status === 200) S.stateSha = g.sha;
+          else if (g.status !== 404) return { ok: false, msg: 'Não consegui ler state/app.json (' + (g.status || S.lastErr) + ').' };
+        }
+        const r = await putFile('state/app.json', doc, S.stateSha);
+        if (r.status === 200 || r.status === 201) { S.stateSha = r.json && r.json.content && r.json.content.sha; S.stats.puts++; return { ok: true }; }
+        if (r.status === 409 || r.status === 422) { S.stateSha = null; continue; } /* sha velho: relê e tenta de novo */
+        if (r.fatal || r.status === 403) return { ok: false, msg: 'O token só lê. Ele precisa de "Contents: Read and write" neste repositório.' };
+        if (r.status === 401) return { ok: false, msg: 'Token inválido ou revogado.' };
+        return { ok: false, msg: 'Não consegui escrever no canal (' + (r.status || S.lastErr) + ').' };
+      }
+      return { ok: false, msg: 'Conflito ao escrever state/app.json.' };
+    }
+    function stop(reason) {
+      if (!S.on) return;
+      S.on = false; if (S.timer) { timers.clear(S.timer); S.timer = null; }
+      for (const j of S.cmdQ) queue('results/' + j.msg.id + '.json', { type: 'result', id: j.msg.id, cmd: j.msg.cmd, ok: false, error: 'modo remoto desligado antes de executar' });
+      S.cmdQ = [];
+      if (S.startedRecording && safe(() => hooks.isLogging())) safe(() => hooks.stopRecording());
+      S.startedRecording = false;
+      queueState({ type: 'bye', reason: reason || 'parado' });
+      flush().catch(() => {}); /* tentativa final de avisar o Claude */
+      emit('stopped', { reason });
+    }
+    function schedule(ms) {
+      if (!S.on) return; if (S.timer) timers.clear(S.timer);
+      S.timer = timers.set(() => { S.timer = null; tick().catch(e => { S.lastErr = String((e && e.message) || e); }).then(() => schedule(nextDelay())); }, ms);
+    }
+    function nextDelay() { const b = S.backoffUntil - now(); return Math.max(1000, b > 0 ? Math.min(b, 60e3) : cfgT.pollMs); }
+
+    /* --- um ciclo --- */
+    async function tick() {
+      if (!S.on) return;
+      if (now() >= S.until) { stop('tempo do modo remoto acabou'); return; }
+      if (now() < S.backoffUntil) return;
+      await flush();
+      if (!S.on || now() < S.backoffUntil) return;
+      if (now() - S.lastPoll >= cfgT.pollMs - 50) await poll();
+      if (!S.on || now() < S.backoffUntil) return;
+      telemetry();
+      await flush();
+    }
+
+    async function poll() {
+      S.lastPoll = now(); S.stats.polls++;
+      const r = await api('GET', rp() + '/contents/commands?ref=' + BRANCH, undefined, S.etag);
+      if (r.status === 304) { S.stats.p304++; return; }
+      if (r.fatal) { stop('sem permissão no GitHub'); return; }
+      if (r.status === 401) { S.lastErr = 'token inválido ou revogado'; stop('token inválido ou revogado'); return; }
+      if (r.status === 404) { S.etag = null; return; } /* pasta ainda não existe: nenhum pedido */
+      if (r.status !== 200 || !Array.isArray(r.json)) return;
+      const names = r.json.filter(e => e && e.type === 'file' && FILE_RE.test(e.name)).map(e => e.name).sort();
+      let fresh = 0, allRead = true;
+      for (const name of names) {
+        const id = name.match(FILE_RE)[1];
+        if (S.seen.includes(id)) continue;
+        if (fresh >= LIMITS.newFilesPerPoll) { allRead = false; break; } /* muitos de uma vez: lê o resto no próximo ciclo */
+        fresh++;
+        const f = await getFile('commands/' + name);
+        if (f.status !== 200) { allRead = false; if (f.status === 0) break; continue; }
+        consider(parseObj(f.text), id);
+      }
+      S.etag = allRead ? (r.etag || null) : null; /* só guarda o ETag quando tudo da lista foi lido */
+      runNext();
+    }
+
+    function consider(msg, fileId) {
+      const sn = serverNow();
+      if (!msg) { markSeen(fileId); return reject({ id: fileId }, 'arquivo não é JSON válido'); }
+      /* pedido de antes de ligar o modo remoto: nunca executa (nem responde) */
+      if (Number.isFinite(msg.ts) && msg.ts < S.sessionStart - LIMITS.preSessionMs) { markSeen(fileId); return; }
+      markSeen(fileId);
+      const v = validateCommand(msg, fileId);
+      if (!v.ok) return reject(Object.assign({}, msg, { id: fileId }), v.err);
+      if (msg.expires <= sn) return reject(msg, 'expirado', 'expired');
+      if (msg.ts > sn + LIMITS.futureMs || msg.expires - msg.ts > LIMITS.maxLifeMs) return reject(msg, 'validade fora do limite (máx. 15 min) ou relógio adiantado');
+      if (S.cmdQ.length >= LIMITS.cmdQueueMax) return reject(msg, 'fila cheia, tente de novo', 'busy');
+      S.cmdQ.push({ msg, args: v.args, def: v.def });
+      queue('results/' + msg.id + '.ack.json', { type: 'ack', id: msg.id, cmd: msg.cmd, status: 'queued' });
+    }
+    function reject(msg, why, status) {
+      S.stats.rejected++;
+      const id = String(msg.id || '').slice(0, 64);
+      if (ID_RE.test(id)) queue('results/' + id + '.ack.json', { type: 'ack', id, cmd: typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : null, status: status || 'rejected', reason: why });
+      emit('rejected', { cmd: typeof msg.cmd === 'string' ? msg.cmd.slice(0, 40) : '?', reason: why });
+    }
+
+    function runNext() {
+      if (S.running || !S.cmdQ.length || !S.on) return null;
+      const job = S.cmdQ.shift();
+      if (job.msg.expires <= serverNow()) { reject(job.msg, 'expirou na fila', 'expired'); return runNext(); }
+      S.running = job; S.lastCmd = { cmd: job.msg.cmd, label: job.def.label, t: now() }; S.stats.cmds++;
+      emit('command', { cmd: job.msg.cmd, label: job.def.label, text: 'Claude pediu: ' + job.def.label });
+      const t0 = now();
+      const limit = job.msg.cmd === 'sample' ? (job.args.seconds + 30) * 1000 : 90e3;
+      S.runP = withTimeout(execute(job.msg.cmd, job.args), limit)
+        .then(data => ({ ok: true, data }), e => ({ ok: false, error: String((e && e.message) || e) }))
+        .then(r => {
+          queue('results/' + job.msg.id + '.json', Object.assign({ type: 'result', id: job.msg.id, cmd: job.msg.cmd, ms: now() - t0, state: appState() }, r));
+          S.running = null; emit('done', { cmd: job.msg.cmd, ok: r.ok });
+          return flush().then(() => { runNext(); }); /* não devolve a própria promessa (ciclo) */
+        });
+      return S.runP;
+    }
+    function withTimeout(p, ms) {
+      return new Promise((res, rej) => {
+        let done = false;
+        const t = timers.set(() => { if (!done) { done = true; rej(new Error('demorou demais (' + Math.round(ms / 1000) + ' s)')); } }, ms);
+        p.then(v => { if (!done) { done = true; timers.clear(t); res(v); } }, e => { if (!done) { done = true; timers.clear(t); rej(e); } });
+      });
+    }
+
+    /* --- execução: só funções de leitura do app (hooks) --- */
+    async function execute(cmd, a) {
+      const def = CMDS[cmd];
+      if (def.bus) {
+        if (!safe(() => hooks.connected())) throw new Error('adaptador desconectado no app');
+        const b = safe(() => hooks.busy()); if (b) throw new Error('app ocupado: ' + b);
+      }
+      switch (cmd) {
+        case 'ping': return { pong: true };
+        case 'read_dtc': {
+          const d = await hooks.readDtcs();
+          const all = (d.stored || []).concat(d.pending || [], d.perm || []).filter((x, i, A) => A.indexOf(x) === i);
+          return { stored: d.stored || [], pending: d.pending || [], permanent: d.perm || [], mil: d.mil == null ? null : !!d.mil, at: d.time ? new Date(d.time).toISOString() : null, desc: all.map(c => ({ code: c, desc: safe(() => hooks.dtcText(c)) || '' })) };
+        }
+        case 'read_pids': { const out = {}; for (const p of a.pids) out[p] = await readPid(p); return { values: out }; }
+        case 'sample': return sample(a);
+        case 'mode06': return { mode06: jsonable(await hooks.readMode06()) };
+        case 'mode09': return { mode09: jsonable(await hooks.readEcuId()) };
+        case 'readiness': { const b = await hooks.pid('01'); return { readiness: b ? jsonable(hooks.decodeReady(b)) : null, raw: b || null }; }
+        case 'adapter_eval': return { eval: jsonable(safe(() => hooks.adapterEval())) };
+        case 'start_recording': {
+          if (safe(() => hooks.isLogging())) return { recording: true, already: true };
+          const r = await hooks.startRecording();
+          if (r === false || !safe(() => hooks.isLogging())) throw new Error('o app não começou a gravar (adaptador conectado? check-up ou teste de bateria rodando?)');
+          S.startedRecording = true; return { recording: true };
+        }
+        case 'stop_recording': { if (!safe(() => hooks.isLogging())) return { recording: false, already: true }; await hooks.stopRecording(); S.startedRecording = false; return { recording: false }; }
+        case 'get_log': {
+          let rows = (safe(() => hooks.rows()) || []).filter(r => r && Number.isFinite(r.t));
+          if (a.since != null) rows = rows.filter(r => r.t >= a.since);
+          rows = rows.slice(-a.last);
+          return { rows: compactRows(rows), events: a.events ? jsonable((safe(() => hooks.events()) || []).slice(-200)) : undefined };
+        }
+        case 'get_package': return { package: jsonable(await hooks.buildPackage()) };
+      }
+      throw new Error('comando desconhecido');
+    }
+    async function readPid(p) {
+      const b = await hooks.pid(p);
+      if (!b || !b.length) return { ok: false };
+      const d = (safe(() => hooks.pidDefs()) || {})[p];
+      let value = null; if (d && typeof d.f === 'function') { try { value = r2(d.f(b)); } catch (e) {} }
+      return { ok: true, raw: b, value, name: d ? d.n : null, unit: d ? d.u : null };
+    }
+    async function sample(a) {
+      const kl = !!safe(() => hooks.kline());
+      const hz = Math.min(a.hz, kl ? LIMITS.hzK : LIMITS.hzCan), period = 1000 / hz;
+      if (safe(() => hooks.isLogging())) { /* a gravação já lê o carro: não dobra o tráfego na linha K, usa as leituras dela */
+        const t0 = now(); await sleep(a.seconds * 1000);
+        const got = (safe(() => hooks.rows()) || []).filter(r => r && r.t >= t0).map(r => { const o = { t: r.t }; for (const p of a.pids) if (r[p] !== undefined) o[p] = r[p]; return o; });
+        return { source: 'gravacao', hz_used: null, rows: compactRows(got) };
+      }
+      const P = safe(() => hooks.pidDefs()) || {}, end = now() + a.seconds * 1000, rows = [];
+      while (now() < end && S.on) {
+        const t = now(), r = { t };
+        for (const p of a.pids) {
+          if (!safe(() => hooks.connected()) || safe(() => hooks.busy())) throw new Error('amostra interrompida: ' + (safe(() => hooks.busy()) || 'adaptador desconectado') + ' (' + rows.length + ' leituras feitas)');
+          const b = await hooks.pid(p);
+          r[p] = b && b.length ? (P[p] && P[p].f ? r2(P[p].f(b)) : b) : null;
+        }
+        rows.push(r);
+        const w = period - (now() - t); if (w > 0) await sleep(w);
+      }
+      return { source: 'leitura_direta', hz_used: hz, rows: compactRows(rows) };
+    }
+
+    /* --- telemetria: lote das leituras novas da gravação (máx. 1 arquivo/30 s); batimento em state/app.json a cada 60 s --- */
+    function telemetry() {
+      const t = now();
+      const rows = (safe(() => hooks.rows()) || []).filter(r => r && r.t > S.lastRowT);
+      if (rows.length && t - S.lastTele >= cfgT.telemetryMs) {
+        const step = Math.max(1, Math.ceil(rows.length / 60)); /* no máx. ~60 linhas por lote */
+        const pick = rows.filter((_, i) => i % step === 0 || i === rows.length - 1);
+        S.lastRowT = rows[rows.length - 1].t; S.lastTele = t;
+        const seq = ++S.seq;
+        queue('telemetry/' + day(serverNow()) + '/' + S.session + '-' + String(seq).padStart(5, '0') + '.json',
+          { type: 'telemetry', seq, session: S.session, state: appState(), rows: compactRows(pick), dropped: rows.length - pick.length });
+      }
+      if (t - S.lastBeat >= cfgT.heartbeatMs) { S.lastBeat = t; queueState({ type: 'heartbeat', seq: S.seq }); }
+    }
+
+    /* --- fila de saída (ordem garantida; se lotar, descarta telemetria velha primeiro) --- */
+    function queue(path, m) {
+      S.out.push({ path, obj: Object.assign({ v: PROTO, ts: serverNow() }, m) });
+      while (S.out.length > LIMITS.outMax) {
+        const i = S.out.findIndex(x => x.state || (x.path && x.path.startsWith('telemetry/')));
+        S.out.splice(i >= 0 ? i : 0, 1);
+      }
+    }
+    function queueState(m) { S.out = S.out.filter(x => !x.state); S.out.push({ state: true, obj: m }); }
+    let flushing = null;
+    function flush() {
+      if (flushing) return flushing;
+      flushing = (async () => {
+        while (S.out.length && S.cfg && now() >= S.backoffUntil) {
+          const it = S.out[0];
+          if (it.state) { const w = await writeState(it.obj); if (!w.ok && now() < S.backoffUntil) break; S.out.shift(); continue; }
+          const r = await putFile(it.path, fitSize(it.obj));
+          if (r.status === 201 || r.status === 200) { S.out.shift(); S.stats.puts++; continue; }
+          if (r.status === 401) { S.out = []; if (S.on) stop('token inválido ou revogado'); break; }
+          if (r.status === 422 || r.status === 409) { S.out.shift(); continue; } /* arquivo já existe / recusado: não trava a fila */
+          if (r.fatal) { S.out = []; if (S.on) stop('sem permissão de escrita no GitHub'); break; }
+          break; /* offline / limite / 5xx: tenta no próximo ciclo */
+        }
+      })().finally(() => { flushing = null; });
+      return flushing;
+    }
+
+    function appState() {
+      return {
+        connected: !!safe(() => hooks.connected()), proto: safe(() => hooks.proto()) || null, kline: !!safe(() => hooks.kline()),
+        recording: !!safe(() => hooks.isLogging()), busy: safe(() => hooks.busy()) || null, rows: (safe(() => hooks.rows()) || []).length,
+        remote_on: S.on, remote_left_s: S.on ? Math.max(0, Math.round((S.until - now()) / 1000)) : 0,
+      };
+    }
+    function status() {
+      const c = S.cfg || loadCfg();
+      return {
+        on: S.on, configured: !!c, repo: c ? c.repo : null, leftS: S.on ? Math.max(0, Math.round((S.until - now()) / 1000)) : 0,
+        running: S.running ? S.running.msg.cmd : null, queued: S.cmdQ.length, outbox: S.out.length, lastCmd: S.lastCmd, lastErr: S.lastErr,
+        backoffS: Math.max(0, Math.round((S.backoffUntil - now()) / 1000)), rate: S.rate, lastOkAt: S.lastOk || null, stats: Object.assign({}, S.stats),
+      };
+    }
+
+    return { saveCfg, loadCfg, wipeToken, test, start, stop, tick, status, flush, _S: S };
+  }
+
+  function safe(f) { try { return f(); } catch (e) { return undefined; } }
+  function jsonable(x) { try { return x === undefined ? null : JSON.parse(JSON.stringify(x, (k, v) => (v instanceof Set ? [...v] : v))); } catch (e) { return null; } }
+
+  /* ---------- interface (liga os elementos de remote-ui.html) ---------- */
+  function mountUI(doc, R, extra) {
+    const $ = id => doc.getElementById(id), ex = extra || {};
+    const say = (t, cls) => { const m = $('rmMsg'); if (m) { m.textContent = t; m.className = cls || ''; } };
+    const mask = tok => 'token guardado neste celular (termina em ' + tok.slice(-4) + ')';
+    const cfg = R.loadCfg();
+    $('rmRepo').value = cfg ? cfg.repo : DEFAULT_REPO;
+    if (cfg) { $('rmTok').placeholder = mask(cfg.token); $('rmMin').value = String(cfg.minutes); }
+    const banner = $('rmBanner');
+    function render(st) {
+      st = st || R.status();
+      $('rmState').textContent = st.on ? 'LIGADO · faltam ' + Math.ceil(st.leftS / 60) + ' min' + (st.backoffS ? ' · aguardando GitHub ' + st.backoffS + ' s' : '') : st.configured ? 'desligado (token guardado)' : 'desligado (sem token)';
+      $('rmStart').hidden = st.on; $('rmStop').hidden = !st.on;
+      if (banner) {
+        banner.hidden = !st.on;
+        $('rmBannerTxt').textContent = st.running ? 'Claude pediu: ' + (st.lastCmd && st.lastCmd.label) + '…' : st.lastCmd ? 'Último pedido do Claude: ' + st.lastCmd.label : 'Modo remoto ligado: o Claude pode pedir leituras.';
+        $('rmBannerSub').textContent = 'Só leitura · desliga sozinho em ' + Math.ceil(st.leftS / 60) + ' min' + (st.lastErr ? ' · ' + st.lastErr : '');
+      }
+    }
+    $('rmSave').onclick = () => {
+      const old = R.loadCfg(), tok = $('rmTok').value || (old && old.token) || '';
+      const r = R.saveCfg($('rmRepo').value, tok, +$('rmMin').value);
+      $('rmTok').value = '';
+      if (r.ok) { $('rmTok').placeholder = mask(tok); say('Salvo neste celular. Toque em "Testar conexão".', 'ok'); } else say(r.err, 'err');
+      render();
+    };
+    $('rmTest').onclick = async () => { say('Testando…'); const r = await R.test(); say(r.msg, r.ok ? 'ok' : 'err'); render(); };
+    $('rmStart').onclick = async () => { say('Ligando…'); const r = await R.start(+$('rmMin').value); say(r.msg, r.ok ? 'ok' : 'err'); if (r.ok && ex.wake) ex.wake(true); render(); };
+    const stopAll = () => { R.stop('parado por você no celular'); if (ex.wake) ex.wake(false); say('Modo remoto desligado. Nada mais é executado.', 'ok'); render(); };
+    $('rmStop').onclick = stopAll; if ($('rmBannerStop')) $('rmBannerStop').onclick = stopAll;
+    $('rmWipe').onclick = () => { R.wipeToken(); $('rmTok').value = ''; $('rmTok').placeholder = 'cole aqui o token (github_pat_…)'; say('Token apagado deste celular. Para cancelar de vez, apague também no GitHub (Settings → Developer settings → Fine-grained tokens).', 'ok'); render(); };
+    const iv = setInterval(() => render(), 5000);
+    render();
+    return { render, dispose: () => clearInterval(iv) };
+  }
+
+  return { create, mountUI, validateCommand, compactRows, fitSize, b64enc, b64dec, CMDS, LIMITS, DEF, CFG_KEY, SEEN_KEY, PROTO, BRANCH, DEFAULT_REPO };
+});
+
+</script>
 <script>
-const APP_VER='v0.9.2-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.3-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -2085,9 +2695,11 @@ $('bPrint').onclick=()=>prPrint();$('bPrUpd').onclick=()=>renderPr();
 try{globalThis.addEventListener?.('afterprint',()=>{try{document.body?.classList?.remove('pr-on')}catch(e){}})}catch(e){}
 
 /* ---------- Seus dados (LGPD) ---------- */
-const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1'];
+const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1'];
+let RMT=null; /* modo remoto (preenchido no fim do script) */
+const RM_TOKEN_KEY='j3diag_remote_v1';
 function lsKeys(){const s=new Set(J3_KEYS);try{const n=Math.min(+localStorage.length||0,1000);for(let i=0;i<n;i++){const k=localStorage.key(i);if(typeof k==='string'&&k.startsWith('j3diag_'))s.add(k)}}catch(e){}return[...s]}
-function dataExport(){const d={};for(const k of lsKeys()){let raw=null;try{raw=localStorage.getItem(k)}catch(e){}if(raw==null)continue;try{d[k]=JSON.parse(raw)}catch(e){d[k]=raw}}
+function dataExport(){const d={};for(const k of lsKeys()){let raw=null;try{raw=localStorage.getItem(k)}catch(e){}if(raw==null)continue;if(k===RM_TOKEN_KEY){let o=null;try{o=JSON.parse(raw)}catch(e){}d[k]={repo:o&&typeof o.repo==='string'?o.repo:null,minutos:o&&o.minutes||null,token:'(não exportado: o token fica só neste celular)'};continue}try{d[k]=JSON.parse(raw)}catch(e){d[k]=raw}}
  return JSON.stringify({app:'J3 Diag',formato:1,exportado_em:new Date().toISOString(),aviso:'Estes são todos os dados que o app guardou neste navegador. Contém placa/chassi se você informou.',dados:d},null,1)}
 $('bExport').onclick=()=>{const j=dataExport(),o=$('privOut');o.value=j;o.hidden=false;let dl=false;
  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download='j3diag-meus-dados-'+new Date().toISOString().slice(0,10)+'.json';a.click();dl=true}catch(e){}
@@ -2095,6 +2707,7 @@ $('bExport').onclick=()=>{const j=dataExport(),o=$('privOut');o.value=j;o.hidden
 $('bWipe').onclick=()=>{if(logging||CK.run||T){$('privMsg').textContent='Pare a gravação/check-up e toque em Desconectar antes de apagar (conectado, o app volta a salvar o protocolo e o adaptador).';return}$('wipeBox').hidden=false;try{$('wipeBox').scrollIntoView?.({block:'center'})}catch(e){}};
 $('bWipeNo').onclick=()=>{$('wipeBox').hidden=true;$('privMsg').textContent='Nada foi apagado.'};
 function wipeAll(){if(logging||CK.run||T)return false;let n=0,fail=0;
+ try{if(RMT)RMT.wipeToken()}catch(e){} /* para o modo remoto e apaga o token da memória */
  for(const k of lsKeys()){try{if(localStorage.getItem(k)!=null){localStorage.removeItem(k);n++}}catch(e){fail++}}
  DH={codes:{},clears:[]};FIX=[];caps=[];viewCap=null;SW={parts:{},test:null};AS.base=baseNew();protoMem=null;CL={on:false,t0:0,when:null,why:'',rung:'',lines:[],result:''};try{clRender()}catch(e){}ckLast=null;CAR=carLoad();lastBat=null;ecuId=null;rows=[];events=[];LPOK=null;ADP={cls:null,miss:[]};ADS={id:'a'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),req:0,err:0,to:0,lat:[]};PU={codes:[],when:{},label:'',v:null};
  const R=f=>{try{f()}catch(e){}};
@@ -2312,6 +2925,79 @@ drawGauges({});
 try{renderSafe();renderAb()}catch(e){}
 try{clRender();$('adv_conn').addEventListener('toggle',()=>{try{clRender()}catch(e){}})}catch(e){}
 try{cldUpd()}catch(e){}
+/* ---------- MODO REMOTO (Claude): liga o módulo J3Remote (o script do módulo, antes deste) às funções do app ----------
+ * Revisado contra v0.9.3-beta (escada de conexão: start() deixa obdInit=true até terminar; proto só fica preenchido se o carro respondeu).
+ * Nenhum gancho manda texto livre ao adaptador: só pid('XX') com XX já validado (2 dígitos hex) e as funções de leitura do app.
+ * Apagar códigos (04) não existe aqui: o módulo recusa qualquer pedido fora da lista. */
+(function(){
+ if(typeof J3Remote==='undefined'||!$('rmSec'))return;
+ const busyWhy=()=>{
+  if(obdInit)return'conectando';
+  if(CK.run)return'check-up rodando';
+  if(bat)return'teste de bateria rodando';
+  if(AUTO&&AUTO.run)return'diagnóstico automático rodando';
+  if(BUS.halt)return'alerta de erros na linha (leitura suspensa)';
+  return null};
+ const hooks={
+  appVer:()=>APP_VER+(demo?' (DEMONSTRAÇÃO)':''),
+  connected:()=>!!T&&!obdInit&&!!proto,
+  busy:busyWhy,
+  proto:()=>proto||null,
+  kline:()=>kline(),
+  pid:p=>pid(p),
+  pidDefs:()=>PIDS,
+  readDtcs:()=>readDtcs(),
+  dtcText:c=>dtcText(c),
+  readMode06:async()=>{const r=await readMode06();try{renderSuspects()}catch(e){}return r},
+  readEcuId:()=>readEcuId(),
+  decodeReady:b=>{const d=decodeReady(b);if(d){rdy=d;rdy.t=Date.now();try{renderReady()}catch(e){}}return d},
+  adapterEval:()=>{let s=null;try{s=sealEval()}catch(e){}return{avaliacao:s,adaptador:ADP.cls?{classe:ADP.cls,nome:ADP.label||'',versao:ADP.ver||'',nao_responde:ADP.miss||[]}:null,erros_linha:BUS.total,ritmo_reduzido:!!PACE.slow,link:!!(LINK&&LINK.on)}},
+  isLogging:()=>!!logging,
+  startRecording:async()=>{if(!logging)await $('bLog').onclick();return!!logging},
+  stopRecording:async()=>{if(logging)await $('bLog').onclick();return true},
+  rows:()=>rows,
+  events:()=>events.slice(-200),
+  buildPackage:()=>cldData(), /* mesmo pacote do "Enviar para o Claude" (respeita o mascaramento de placa/VIN) */
+ };
+ let wakeR=null;
+ const wake=async on=>{try{if(on){if(!wakeR)wakeR=await navigator.wakeLock?.request('screen')}else{await wakeR?.release();wakeR=null}}catch(e){}};
+ const hhmmss=t=>{try{return new Date(t).toLocaleTimeString('pt-BR',{hour12:false})}catch(e){return''}};
+ function paint(st){try{
+  st=st||RMT.status();
+  const sm=$('rmTileSm'),on=$('rmTileOn'),off=$('rmTileOff');
+  if(sm)sm.innerHTML=st.on?'<b>ligado</b>'+(st.lastOkAt?' — último contato '+escH(hhmmss(st.lastOkAt)):' — aguardando o GitHub')+(st.running?' · executando: '+escH(st.running):'')+(st.lastErr?' · '+escH(st.lastErr):'')
+   :st.configured?'desligado — toque em Ligar (deixe o adaptador conectado e a tela ligada)':'desligado — primeiro crie o token (veja "Primeira vez no modo remoto")';
+  if(on)on.hidden=st.on||!st.configured;
+  if(off)off.hidden=!st.on;
+  const f=$('rmFirst');if(f&&!st.configured&&!f.dataset?.seen){f.open=true;if(f.dataset)f.dataset.seen='1'}
+  document.body?.classList?.toggle('rm-on',!!st.on);
+ }catch(e){}}
+ let ui=null;
+ RMT=J3Remote.create({hooks,
+  onEvent:(ev,st)=>{
+   try{if(ui)ui.render(st)}catch(e){}
+   paint(st);
+   try{
+    if(ev.type==='command')addEvent('Modo remoto — '+ev.text);
+    else if(ev.type==='rejected')addEvent('Modo remoto — pedido RECUSADO ('+ev.reason+')');
+    else if(ev.type==='started')addEvent('Modo remoto ligado');
+    else if(ev.type==='stopped'){addEvent('Modo remoto desligado: '+(ev.reason||''));wake(false)}
+   }catch(e){}}});
+ ui=J3Remote.mountUI(document,RMT,{wake});
+ const st0=$('rmStart').onclick,sv0=$('rmSave').onclick,wp0=$('rmWipe').onclick,sp0=$('rmStop').onclick;
+ $('rmStart').onclick=async()=>{await st0();paint()};
+ $('rmSave').onclick=()=>{sv0();paint()};
+ $('rmWipe').onclick=()=>{wp0();paint()};
+ $('rmStop').onclick=()=>{sp0();paint()};
+ const bs=$('rmBannerStop').onclick;$('rmBannerStop').onclick=()=>{bs();paint()};
+ $('rmTileOn').onclick=async()=>{$('rmTileOn').disabled=true;try{await $('rmStart').onclick();const m=$('rmMsg').textContent;if(m&&/err/.test($('rmMsg').className))$('rmTileSm').textContent='não ligou: '+m}finally{$('rmTileOn').disabled=false}};
+ $('rmTileOff').onclick=()=>$('rmBannerStop').onclick();
+ try{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&RMT.status().on)wake(true)})}catch(e){}
+ setInterval(()=>paint(),1000);
+ paint();
+ globalThis.J3R=RMT; /* para depuração no console */
+})();
+
 }
 </script>
 </body>
