@@ -269,11 +269,13 @@ var PARTS = {
     fail: ['Marcha lenta irregular ou motor apagando', 'Falta de força em média e alta rotação', 'P0010, P0011, P0012'],
     specs: ['ocv_resist', 'vvt_parafuso'] },
   ckp: { name: 'Sensor de rotação (CKP)', sys: 'sincronismo',
-    what: 'Sensor perto do virabrequim que lê uma roda dentada.',
+    what: 'Sensor no bloco, embaixo, do lado da corrente (perto da polia do virabrequim), que lê uma roda dentada do virabrequim.',
+    where: 'Fica do lado da corrente/polia do virabrequim, na parte de baixo do bloco. Não confundir com o sensor de fase, que fica do outro lado (lado da bateria).',
     does: 'Diz à central a rotação e a posição do motor. Sem ele o motor não pega.',
     fail: ['Motor não pega ou apaga do nada (geralmente quente)', 'Conta-giros caindo a zero com o motor rodando', 'P0335'] },
   cmp: { name: 'Sensor de fase (CMP)', sys: 'sincronismo',
-    what: 'Sensor no cabeçote que lê a posição do eixo de comando.',
+    what: 'Sensor na ponta do cabeçote do lado da BATERIA (lado oposto à corrente), que lê a posição do eixo de comando. Conector de 3 fios: alimentação 5 V, terra e sinal.',
+    where: 'Fica na ponta do cabeçote do lado da bateria, não do lado da corrente (posição confirmada pela dona do carro no J3 dela). Do lado da corrente fica o sensor de rotação (CKP), embaixo, perto da polia.',
     does: 'Ajuda a central a saber qual cilindro está em compressão e a controlar o VVT.',
     fail: ['Partida demorada', 'Falta de força, VVT desligado pela central', 'P0340'] },
   coletor_escape: { name: 'Coletor de escape', sys: 'escape',
@@ -836,16 +838,16 @@ Object.assign(DTCS, {
   P0335: { fam: 'rotacao', vars: { sid: 'ckp' }, title: 'Sensor de rotação (CKP): circuito',
     plain: 'A central não está recebendo direito o sinal de rotação do motor. Pode fazer o motor não pegar ou apagar.',
     suspects: [
-      { p: 'ckp', why: 'Sensor com defeito (comum falhar quente).' },
+      { p: 'ckp', why: 'Sensor com defeito (comum falhar quente). Fica embaixo, do lado da corrente/polia.' },
       { p: 'chicote', why: 'Fio do sensor raspando, conector com óleo.' },
       { p: 'bloco', why: 'Roda dentada do virabrequim danificada (raro).' },
       { p: 'ecu', why: 'Raro.' }
     ], related: ['P0340'] },
   P0340: { fam: 'rotacao', vars: { sid: 'cmp' }, title: 'Sensor de fase (CMP): circuito',
-    plain: 'A central não está recebendo direito o sinal de posição do comando. Pode dar partida demorada e falta de força.',
+    plain: 'A central não está recebendo direito o sinal de posição do comando. Pode dar partida demorada e falta de força. O sensor de fase fica na ponta do cabeçote do lado da bateria (3 fios: alimentação 5 V, terra e sinal).',
     suspects: [
-      { p: 'cmp', why: 'Sensor com defeito.' },
-      { p: 'chicote', why: 'Conector ou fio do sensor.' },
+      { p: 'cmp', why: 'Sensor com defeito (fica no cabeçote, lado da bateria).' },
+      { p: 'chicote', why: 'Conector ou fio do sensor (3 fios: alimentação 5 V, terra, sinal). Se vier junto com P0641/P0651, suspeite da alimentação de 5 V.' },
       { p: 'corrente', why: 'Sincronismo fora (corrente esticada) se vier com P0011/P0016.' },
       { p: 'ecu', why: 'Raro.' }
     ], related: ['P0335', 'P0011'] },
@@ -1368,6 +1370,7 @@ function renderPart(id) {
     '<div style="margin-top:8px"><span class="chip" style="cursor:default">' + sysDot(p.sys) + esc(D.systems[p.sys].name) + '</span>' +
     '<h2>' + esc(p.name) + '</h2></div>';
   if (p.inset) h += '<div class="card note small"><b>Onde fica:</b> ' + esc(p.inset) + '</div>';
+  if (p.where) h += '<div class="card note small"><b>Onde fica:</b> ' + esc(p.where) + '</div>';
   h += '<h3>O que é</h3><p>' + esc(p.what) + '</p><h3>O que faz</h3><p>' + esc(p.does) + '</p>';
   h += '<h3>Sinais de defeito</h3><div class="card small"><ul>' + p.fail.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
   if (p.dtcs.length) h += '<h3>Códigos relacionados</h3><div>' + p.dtcs.map(function (c) { return '<button class="chip code" data-guide="' + c + '">' + c + '</button>'; }).join('') + '</div>';
@@ -1573,8 +1576,10 @@ cyl(po, 0.17, 0.1, [1.72, -0.7, 0.1], '#5e8f52', 'x', 14);
 tube(po, [1.72, 1.55, -0.74], [1.72, -0.7, -0.07], 0.035, '#9fd18f', 6);
 tube(po, [1.72, 1.55, 0.68], [1.72, -0.7, 0.27], 0.035, '#9fd18f', 6);
 po = reg('ocv', [0.9, 0.5, -0.4]); cyl(po, 0.1, 0.4, [1.52, 1.72, -1.05], C('sincronismo'), 'z', 12, true); box(po, 0.16, 0.14, 0.16, [1.52, 1.72, -1.32], '#1b2226');
-po = reg('cmp', [-0.8, 0.4, -0.3]); cyl(po, 0.08, 0.28, [-1.92, 1.55, -0.5], C('sincronismo'), 'x', 10, true); box(po, 0.12, 0.12, 0.14, [-2.1, 1.55, -0.5], '#1b2226');
-po = reg('ckp', [0.4, -0.5, -0.7]); cyl(po, 0.08, 0.3, [1.6, -0.95, -1.12], C('sincronismo'), 'z', 10, true); box(po, 0.13, 0.12, 0.13, [1.6, -0.95, -1.32], '#1b2226');
+// CMP: ponta do cabeçote do lado da BATERIA (-X), confirmado pela dona no J3 dela
+po = reg('cmp', [-0.9, 0.4, -0.2]); cyl(po, 0.08, 0.28, [-1.94, 1.6, -0.45], C('sincronismo'), 'x', 10, true); box(po, 0.12, 0.12, 0.14, [-2.12, 1.6, -0.45], '#1b2226');
+// CKP: lado da corrente (+X), embaixo, perto da polia do virabrequim
+po = reg('ckp', [0.6, -0.5, -0.6]); cyl(po, 0.08, 0.3, [1.72, -0.9, -1.12], C('sincronismo'), 'z', 10, true); box(po, 0.13, 0.12, 0.13, [1.72, -0.9, -1.32], '#1b2226');
 po = reg('filtro_oleo', [0, -0.3, -0.9]); cyl(po, 0.3, 0.5, [0.95, -0.55, -1.28], C('lubrificacao'), 'z', 18, true);
 po = reg('interruptor_oleo', [0, -0.1, -1.1]); cyl(po, 0.06, 0.18, [0.25, -0.35, -1.1], '#c5ccd0', 'z', 6); cyl(po, 0.075, 0.1, [0.25, -0.35, -1.22], C('lubrificacao'), 'z', 6, true);
 // admissão (lado de trás, -Z)

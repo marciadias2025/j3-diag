@@ -26,8 +26,15 @@ pre{overflow-x:auto;white-space:pre-wrap;font-size:13px;background:#0b0f10;paddi
 </style>
 </head>
 <body>
+<!-- Gravação automática: faixa fixa embaixo, visível em todas as telas enquanto grava sozinho (sem botão: nada para tocar dirigindo) -->
+<div id="arBanner" hidden role="status" style="position:fixed;left:0;right:0;bottom:0;z-index:9998;background:#b91c1c;color:#fff;padding:14px 12px;text-align:center;box-shadow:0 -2px 8px #0006">
+ <b id="arBannerTxt" style="font-size:22px">&#9679; Gravando automaticamente</b><div id="arBannerSub" style="font-size:14px;opacity:.95">Não precisa tocar em nada. Para sozinho quando o motor desligar.</div>
+</div>
 <style>
+#arBanner[hidden]{display:none!important}
 #rmBanner[hidden]{display:none!important}
+body.ar-on{padding-bottom:96px}
+#arSec .arTog{display:flex;gap:12px;align-items:center;font-size:20px}#arSec .arTog input{width:28px;height:28px}
 body.rm-on{padding-top:92px}
 .rmtile small b{color:var(--ok)}
 #rmFirst ol{margin:8px 0 0;padding-left:22px}#rmFirst li{margin:6px 0;font-size:16px}
@@ -118,6 +125,15 @@ details.adv>section>h2{display:none}
 <div id="busBox" hidden class="card" style="border-color:var(--bad)"><b id="busTxt">Possível interferência ou mau contato — o painel fez algo estranho agora? (velocímetro, luzes)</b><p class="mut" id="busSub">A gravação parou e o app fechou a conversa com o carro. Sua resposta fica registrada no relatório.</p><div class="row"><button class="dan" id="bBusSim">Sim, o painel fez algo estranho</button><button id="bBusNao">Não, o painel estava normal</button></div></div>
 <div class="view" id="v_home">
 <div id="homeSt" class="card mut"></div>
+<section class="card" id="arSec">
+<label class="arTog"><input type="checkbox" id="arOn" checked> <b>Gravação automática</b></label>
+<p class="mut" id="arSt" style="margin:6px 0 0">Liga sozinha: conecta no adaptador, começa a gravar quando o motor pega e, quando o motor desliga, lê os códigos (só leitura) e salva o pacote da viagem. Deixe o app aberto na tela.</p>
+<button class="big pri" id="bArConn" hidden><span class="ic" aria-hidden="true">&#9654;</span>Conectar<small>Só na primeira vez: escolha o adaptador azul. Depois o app conecta e grava sozinho.</small></button>
+<p id="arHidden" class="mut badline" hidden>O app saiu da tela durante a gravação. Deixe o app na tela (pode ficar com o brilho baixo): em segundo plano o Android pode parar a gravação.</p>
+<div id="arDone" hidden style="margin-top:10px"><b id="arDoneT">Viagem salva</b><p class="mut" id="arDoneSub"></p>
+<button class="big cld" id="bArSend"><span class="ic" aria-hidden="true">&#8599;</span>Enviar para o Claude<small>Abre o compartilhar do Android com o pacote desta viagem: escolha o app Claude.</small></button></div>
+<details style="margin-top:8px"><summary class="mut">Viagens salvas neste celular</summary><div id="arTrips" class="mut"></div></details>
+</section>
 <button class="big pri auto" id="bAuto"><span class="ic" aria-hidden="true">&#9654;</span>Diagnóstico automático: eu só ligo a chave<small>Um toque: o app conecta no adaptador azul, lê tudo do carro (só leitura, nunca apaga) e abre o envio para o Claude.</small></button>
 <p class="mut" style="margin:6px 0 0">Adaptador BLE / 4.0? <button class="lnk" id="bAutoBle">Use o automático com BLE</button></p>
 <nav class="home3" aria-label="Ações principais">
@@ -1032,7 +1048,14 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
       };
     }
 
-    return { saveCfg, loadCfg, wipeToken, test, start, stop, tick, status, flush, _S: S };
+    /* pacote de fim de viagem (gravação automática): results/trip-AAAAMMDD-HHMMSS.json, só com o modo remoto ligado */
+    function uploadTrip(ts, data) {
+      if (!S.on || !S.cfg || !/^\d{8}-\d{6}$/.test(String(ts || '')) || !data || typeof data !== 'object') return false;
+      queue('results/trip-' + ts + '.json', { type: 'trip', state: appState(), data });
+      flush().catch(() => {}); return true;
+    }
+
+    return { saveCfg, loadCfg, wipeToken, test, start, stop, tick, status, flush, uploadTrip, _S: S };
   }
 
   function safe(f) { try { return f(); } catch (e) { return undefined; } }
@@ -1079,7 +1102,7 @@ canvas{width:100%;height:150px;display:block;background:#0b0f10;border-radius:12
 
 </script>
 <script>
-const APP_VER='v0.9.3-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
+const APP_VER='v0.9.5-beta',APP_DATE='30/12/2026',APP_VER_TXT=APP_VER+' · '+APP_DATE; /* versão visível (cabeçalho, termos, relatórios) */
 {
 const $=id=>document.getElementById(id);
 const SPP='00001101-0000-1000-8000-00805f9b34fb';
@@ -1113,9 +1136,10 @@ const dtcText=c=>DTC_PT[c]||(c[0]==='P'&&c[1]!=='0'?'Código específico do fabr
 
 /* ---------- transportes ---------- */
 class SerialT{
+ constructor(port){this.pre=port||null} /* porta já permitida (getPorts): conecta sem abrir o seletor */
  async connect(onData){
   if(!('serial' in navigator))throw new Error('Este navegador não tem Web Serial. Use o Chrome 137+ no Android, abrindo esta página fora do app do Claude.');
-  this.port=await navigator.serial.requestPort({allowedBluetoothServiceClassIds:[SPP],filters:[{bluetoothServiceClassId:SPP}]});
+  this.port=this.pre||await navigator.serial.requestPort({allowedBluetoothServiceClassIds:[SPP],filters:[{bluetoothServiceClassId:SPP}]});
   await this.port.open({baudRate:38400});
   this.w=this.port.writable.getWriter();this.alive=true;
   (async()=>{const dec=new TextDecoder();while(this.alive&&this.port.readable){this.r=this.port.readable.getReader();try{for(;;){const{value,done}=await this.r.read();if(done)break;onData(dec.decode(value))}}catch(e){}finally{this.r.releaseLock()}}})();
@@ -1124,9 +1148,10 @@ class SerialT{
  async close(){this.alive=false;try{await this.r?.cancel()}catch(e){}try{this.r?.releaseLock()}catch(e){}try{this.w.releaseLock()}catch(e){}try{await this.port.close()}catch(e){}}
 }
 class BleT{
+ constructor(dev){this.pre=dev||null} /* aparelho já permitido (getDevices) */
  async connect(onData){
   if(!('bluetooth' in navigator))throw new Error('Este navegador não tem Web Bluetooth. Use o Chrome no Android.');
-  this.dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BLE_SVCS});
+  this.dev=this.pre||await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:BLE_SVCS});
   const srv=await this.dev.gatt.connect();
   let svcs=[];try{svcs=await srv.getPrimaryServices()}catch(e){}this.srv=srv;
   svcs=svcs.filter(s=>!/^a3c10001/i.test(String(s.uuid||''))).sort((a,b)=>(/fff0/i.test(String(b.uuid||''))?1:0)-(/fff0/i.test(String(a.uuid||''))?1:0)); /* J3-LINK: o canal ELM é o FFF0; o serviço a3c10001 (óleo/nativo) não é ELM */
@@ -1457,7 +1482,7 @@ function busAlert(k){busTexts(false);const row=logging?rows[rows.length-1]||null
  if(logging){capture('Erros de comunicação seguidos (possível interferência)',row);stopLog()}
  addEvent('ALERTA: 5 erros de comunicação em 1 min ('+k+'). Gravação parada e conversa com o carro fechada.',row);
  sessionClose(false).catch(()=>{});
- $('busBox').hidden=false;try{$('busBox').scrollIntoView?.({block:'center'})}catch(e){}renderSafe()}
+ if(arQuiet())BUS.defer=true;else{$('busBox').hidden=false;try{$('busBox').scrollIntoView?.({block:'center'})}catch(e){}}renderSafe()} /* gravação automática: nada de pergunta com o carro andando (mostra quando parar) */
 function busAnswer(yes){if(!BUS.ask)return;BUS.ask=false;$('busBox').hidden=true;
  addEvent(yes?'Motorista confirmou: o painel fez algo estranho junto com os erros de comunicação':'Motorista: painel normal durante os erros de comunicação',BUS.lastRow);
  const c=caps[caps.length-1];if(yes&&c&&c.reasons.some(r=>/comunicação/.test(r))&&!c.reasons.includes('Painel estranho confirmado pelo motorista')){c.reasons.push('Painel estranho confirmado pelo motorista');capSave();renderCaps()}
@@ -1928,7 +1953,7 @@ const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');retu
 /* gravação no celular: toda escrita passa por aqui; se falhar (cota cheia, modo anônimo, bloqueado), avisa uma vez na tela */
 let lsFailShown=false;
 function lsFail(){if(lsFailShown)return;lsFailShown=true;try{$('lsWarn').hidden=false}catch(e){}}
-const lsPut=(k,str)=>{try{localStorage.setItem(k,str);return true}catch(e){lsFail();return false}};
+const lsPut=(k,str,quiet)=>{try{localStorage.setItem(k,str);return true}catch(e){if(!quiet)lsFail();return false}}; /* quiet: quem chama trata a cota cheia (ex.: descarta a viagem mais velha) */
 const lsSet=(k,v)=>{let str;try{str=JSON.stringify(v)}catch(e){return false}return lsPut(k,str)};
 const fmtD=t=>{try{return new Date(t).toLocaleDateString('pt-BR')}catch(e){return String(t)}};
 const VD=0.001332; /* cilindrada do J3 1.4 em m³ */
@@ -2316,13 +2341,22 @@ function dtcPattern(codes,ctx={}){
    why:ecuC.join(' e ')+' aparecem na mesma lista que códigos de sistemas que não têm nada a ver entre si ('+sys.length+' sistemas: '+sys.join(', ')+').'+evTxt+' O '+(has('P0606')?'P0606':'P2610')+' fala da própria central, mas ele também é gravado quando a central recebe tensão ruim ou tem terra com mau contato. Muita central boa é trocada por causa disso. Por isso, primeiro prove a alimentação e o terra; só se tudo passar pense em reparo da central (e mesmo assim confirme com uma oficina de eletrônica).'+(lowV?' Atenção: a tensão com motor ligado está em '+vRun.toFixed(1).replace('.',',')+' V, abaixo de 13,3 V. O alternador pode não estar carregando direito, e tensão baixa sozinha já gera códigos estranhos.':'')+(tg?'':APART),
    steps:['Queda de tensão no terra: motor ligado, multímetro em V, ponta preta no NEGATIVO da bateria e ponta vermelha no pino de terra da central (ou no parafuso do terra do chicote). Deve dar menos de 0,1 V. Acima disso o terra está ruim.','Cinta de terra motor–carroceria e motor–bateria: confira se está inteira, limpa e apertada (mesma medida: menos de 0,1 V entre bloco do motor e negativo da bateria, motor ligado).','Relé principal da injeção e fusíveis da central: retire, olhe os contatos e meça tensão na alimentação da central com chave ligada (deve ser igual à da bateria, diferença menor que 0,3 V).','Terminais da bateria: limpe e aperte; com motor ligado a bateria deve mostrar 13,5 a 14,5 V.'+(lowV?' Hoje está em '+vRun.toFixed(1).replace('.',',')+' V: teste o alternador (seção 6, teste de bateria).':''),'Só depois disso, apague os códigos, rode alguns dias e leia de novo. Se P0606 voltar com alimentação e terra comprovados, aí sim leve a central para avaliação.']})}
  else if(lowV&&!ecuC.length)R.notes.push('Tensão com motor ligado em '+vRun.toFixed(1).replace('.',',')+' V (abaixo de 13,3 V): confira alternador, correia e terminais da bateria; tensão baixa causa códigos estranhos.');
+ /* 2b. sensor de fase (CMP) + referência de 5 V: o CMP do J3 é alimentado pela referência de 5 V da central */
+ const cmpC=C.filter(c=>c==='P0340'||c==='P0341'),r5C=C.filter(c=>c==='P0641'||c==='P0651');
+ if(cmpC.length&&r5C.length){const cs=[...cmpC,...r5C];cs.forEach(c=>used.add(c));const tg=together(cs);
+  R.main.push({id:'cmp5v',score:20*wgt(cs)+cs.length+retB(cs),together:tg,title:'Alimentação de 5 V do sensor de fase',codes:cs,
+   why:cmpC.join('/')+' (sensor de fase) aparece junto com '+r5C.join('/')+' (referência de 5 V da central). O sensor de fase tem 3 fios: alimentação (5 V), terra e sinal. Se os 5 V caem, o sensor para de mandar sinal mesmo estando bom. A causa comum mais provável é a alimentação de 5 V (fio em curto, conector, ou outro sensor de 5 V puxando a tensão para baixo), não o sensor em si.'+(tg?'':APART),
+   steps:['O sensor de fase fica na ponta do cabeçote do lado da BATERIA (o do lado da corrente, embaixo, é o sensor de rotação).','Chave ligada, motor desligado: no conector do sensor de fase, meça entre o fio de alimentação e o fio de terra. Deve dar perto de 5,0 V (4,9 a 5,1 V).','Se estiver baixo: desligue os sensores de 5 V um por vez (MAP, pedal, borboleta, sensor de fase) e veja se os 5 V voltam. O que faz a tensão voltar ao ser desligado é o sensor (ou trecho de fio) em curto.','Se os 5 V e o terra estiverem bons, confira o fio de sinal até a central (continuidade e isolamento) e só então troque o sensor.']})}
  /* 3. modo de emergência (efeito) */
  const lim=C.filter(c=>LIMP.includes(c));
  if(lim.length){lim.forEach(c=>used.add(c));
   const causes=C.filter(c=>{const s=sysOf(c);return['pedal','TPS','freio','ref'].includes(s)||c==='P0606'||c==='P0638'||c==='P2101'||c==='P2119'});
   R.effects.push({id:'limp',title:lim.join(', ')+': efeito, não causa',codes:lim,together:together([...lim,...causes]),
    why:'Esses códigos só dizem que a central colocou a borboleta em modo de emergência (potência limitada) para proteger o motor. Eles são o EFEITO de outro problema. Trocar o corpo de borboleta por causa deles não resolve.'+(causes.length?' Causas possíveis na lista: '+causes.map(c=>c+' ('+dtcText(c)+')').join('; ')+'.'+(together([...lim,...causes])?'':' Como não foram lidos juntos, não dá para saber qual causa disparou cada vez; o primeiro a conferir é o que voltar numa leitura nova.'):' Nenhuma causa óbvia na lista lida: veja pedal, borboleta, interruptor do freio e alimentação da central.'),
-   steps:['Resolva primeiro os códigos de causa'+(causes.length?' ('+causes.join(', ')+')':'')+'.','Depois apague os códigos: estes somem sozinhos se a causa foi resolvida.']})}
+   steps:['Resolva primeiro os códigos de causa'+(causes.length?' ('+causes.join(', ')+')':'')+'.','Depois apague os códigos: estes somem sozinhos se a causa foi resolvida.']});
+  const cmpL=C.filter(c=>c==='P0340'||c==='P0341');
+  if(cmpL.length&&(has('P2106')||has('P2105')||has('P2110'))){const ef=R.effects[R.effects.length-1];ef.why+=' Sobre '+cmpL.join('/')+': em algumas centrais, falha no sensor de fase também pode ativar esse modo de proteção. Isso não está confirmado para a central do J3; trate como possibilidade e resolva o sensor de fase primeiro.';
+   R.notes.push(cmpL.join('/')+' + '+lim.join('/')+': em algumas centrais a falha do sensor de fase pode ativar o modo de proteção (não confirmado para o J3).')}}
  /* 6. falha de combustão com causa elétrica */
  const mis=C.filter(c=>/^P030[0-4]$/.test(c)),elec=C.filter(c=>['CKP','CMP','ref','MAP','pedal','TPS'].includes(sysOf(c))||c==='P0606'||c==='P2610');
  if(mis.length&&elec.length){mis.forEach(c=>used.add(c));const nb=pn.bobinas&&pn.velas,tg=together([...mis,...elec]);
@@ -2334,14 +2368,18 @@ function dtcPattern(codes,ctx={}){
  const ISO={
   P0504:{title:'Interruptor do pedal de freio',why:'O interruptor do freio tem dois contatos (um para a luz de freio e outro para a central). Se os dois não concordam, grava P0504. Em carro com acelerador eletrônico a central usa esse sinal para conferir o pedal do acelerador e pode limitar a potência. É peça barata e costuma ser só regulagem.',
    steps:['Com alguém pisando no freio, veja se as luzes de freio acendem e apagam certinho.','Confira a regulagem do interruptor (fica em cima do pedal de freio): o batente de borracha deve encostar e o pino não pode ficar folgado.','Solte e limpe o conector; confira se não há fio partido.','Se continuar, troque o interruptor. Há relato em fórum de dono de JAC J3 que resolveu um código assim trocando o interruptor do freio (relato, não confirmado).']},
-  P0335:{title:'Sensor de rotação (virabrequim) intermitente',why:'Sem esse sinal a central não sabe a posição do motor: pode engasgar, apagar sozinho e gerar falha de combustão. Quando é intermitente costuma piorar com o motor quente.',
+  P0335:{title:'Sensor de rotação (virabrequim) intermitente',why:'Sem esse sinal a central não sabe a posição do motor: pode engasgar, apagar sozinho e gerar falha de combustão. Quando é intermitente costuma piorar com o motor quente. No J3 ele fica embaixo, do lado da corrente, perto da polia do virabrequim (o sensor de fase fica do outro lado, no cabeçote, lado da bateria).',
    steps:['Retire o sensor e limpe limalha/sujeira da ponta (é magnético).','Confira a folga até a roda dentada e se a roda não está danificada.','Confira conector (oxidação, trava) e o chicote: procure fio raspando no bloco ou perto do escapamento.','Teste com motor quente: se a falha só aparece quente, o sensor é forte suspeito.']},
+  P0340:{title:'Sensor de fase (comando): circuito',why:'A central não está recebendo direito o sinal do sensor de fase, que diz a posição do eixo de comando. Pode dar partida demorada, falta de força e o VVT ser desligado. No J3 o sensor de fase fica na ponta do cabeçote do lado da BATERIA (não do lado da corrente; do lado da corrente, embaixo, fica o sensor de rotação). Ele tem 3 fios: alimentação (5 V), terra e sinal.',
+   steps:['Localize o sensor na ponta do cabeçote, lado da bateria. Solte o conector e veja se há óleo, oxidação ou pino torto.','Chave ligada, motor desligado: meça entre alimentação e terra no conector; deve dar perto de 5 V.','Meça o terra até o negativo da bateria (menos de 0,1 V de diferença com motor ligado) e a continuidade do fio de sinal até a central.','Se alimentação, terra e sinal estiverem bons, retire o sensor, limpe a ponta e, se o código voltar, troque o sensor. Se vier com P0011/P0016, confira também o sincronismo (corrente).']},
+  P0341:{title:'Sensor de fase (comando): faixa/desempenho',why:'O sinal do sensor de fase chega, mas fora do esperado em relação ao sensor de rotação. Pode ser sensor, fio com mau contato, sujeira na ponta ou sincronismo fora (corrente esticada). O sensor fica na ponta do cabeçote do lado da BATERIA e tem 3 fios: alimentação (5 V), terra e sinal.',
+   steps:['Confira conector e fios do sensor (lado da bateria do cabeçote): mau contato gera sinal irregular.','Meça alimentação (perto de 5 V) e terra no conector.','Retire e limpe a ponta do sensor.','Se vier junto com P0011/P0016 ou barulho de corrente na partida, confira o sincronismo antes de trocar o sensor.']},
   P0140:{title:'Sonda lambda 2 (depois do catalisador) sem atividade',why:'A sonda de trás não está variando. Pode ser fusível/aquecedor, conector ou a própria sonda. Explica o teste da sonda ficar incompleto na prontidão.',
    steps:['Confira o fusível do aquecedor das sondas e o conector da sonda 2.','Meça a resistência do aquecedor (fios de mesma cor, normalmente brancos): alguns ohms.','Com motor quente, a tensão da sonda 2 deve ficar entre 0,5 e 0,8 V e mudar com acelerações.']},
   P0606:{title:'Falha interna da central (P0606)',why:'Pode ser a central, mas também é gravado por tensão ou terra ruins. Não troque a central sem antes testar alimentação e terra.',steps:['Teste o terra da central (menos de 0,1 V até o negativo da bateria, motor ligado), relé principal, fusíveis e bateria.','Apague e observe se volta.']},
   P2610:{title:'Temporizador de motor desligado da central (P2610)',why:'Costuma aparecer depois de bateria desligada, bateria fraca ou alimentação da central falhando. Raramente é a central em si.',steps:['Confira bateria e terminais; apague e veja se volta depois de alguns ciclos liga/desliga.']}};
  for(const c of C){if(used.has(c)&&!ISO[c])continue;if(LIMP.includes(c)||(mis.includes(c)&&used.has(c)))continue;
-  if((c==='P0606'||c==='P2610')&&used.has(c))continue;
+  if((c==='P0606'||c==='P2610'||c==='P0340'||c==='P0341')&&used.has(c))continue;
   if(/^P030[0-4]$/.test(c)){R.isolated.push({code:c,title:dtcText(c),why:'Falha de combustão sem códigos elétricos junto.',steps:[misfireTodo()],partOf:false});continue}
   const k=ISO[c];
   R.isolated.push({code:c,title:k?k.title:dtcText(c),why:k?k.why:'Código sozinho, sem padrão com os outros.',steps:k?k.steps:['Anote, apague e veja se volta. Se voltar, teste o circuito do componente indicado (conector, fios, alimentação).'],partOf:inMain(c)})}
@@ -2695,7 +2733,7 @@ $('bPrint').onclick=()=>prPrint();$('bPrUpd').onclick=()=>renderPr();
 try{globalThis.addEventListener?.('afterprint',()=>{try{document.body?.classList?.remove('pr-on')}catch(e){}})}catch(e){}
 
 /* ---------- Seus dados (LGPD) ---------- */
-const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1'];
+const J3_KEYS=['j3diag_ab_v1','j3diag_adp_v1','j3diag_adpstats_v1','j3diag_autorec_v1','j3diag_base_v1','j3diag_cap_v1','j3diag_car_v1','j3diag_checkup_v1','j3diag_coil_v1','j3diag_connlog_v1','j3diag_dtchist_v1','j3diag_ecu_v1','j3diag_fix_v1','j3diag_last','j3diag_lastrpm_v1','j3diag_onboard_v1','j3diag_proto_v1','j3diag_remote_v1','j3diag_remote_seen_v1','j3diag_trips_v1'];
 let RMT=null; /* modo remoto (preenchido no fim do script) */
 const RM_TOKEN_KEY='j3diag_remote_v1';
 function lsKeys(){const s=new Set(J3_KEYS);try{const n=Math.min(+localStorage.length||0,1000);for(let i=0;i<n;i++){const k=localStorage.key(i);if(typeof k==='string'&&k.startsWith('j3diag_'))s.add(k)}}catch(e){}return[...s]}
@@ -2925,6 +2963,139 @@ drawGauges({});
 try{renderSafe();renderAb()}catch(e){}
 try{clRender();$('adv_conn').addEventListener('toggle',()=>{try{clRender()}catch(e){}})}catch(e){}
 try{cldUpd()}catch(e){}
+/* ---------- GRAVAÇÃO AUTOMÁTICA (v0.9.5): conecta sozinho, grava com o motor ligado, fecha a viagem quando o motor desliga ----------
+ * Só leitura: nunca apaga códigos. Nada que peça toque com o carro andando (velocidade > 0 nos últimos 2 min).
+ * Conexão automática só com porta/aparelho já permitido (getPorts/getDevices) e protocolo já memorizado:
+ * a escada usa o degrau memorizado; a busca automática do adaptador nunca roda sozinha aqui (regras do modo seguro). */
+const AR_KEY='j3diag_autorec_v1',TRIPS_KEY='j3diag_trips_v1';
+const AR_CFG={tickMs:1000,pollMs:2000,pollSlowMs:10000,retryMs:15000,offMs:20000,rpmOn:400,rpmN:3,quietMs:120000,tripsMax:10,tripMaxChars:300000,tripsMaxChars:1500000};
+let AR={rec:false,fin:false,busy:false,poll:false,t0:0,r0:0,n:0,offSince:0,lastTry:0,lastPoll:0,pollFail:0,spd:null,spdT:0,perm:null,why:'',hid:false,doneP:null,doneShow:false,timer:null};
+function arCfg(){const o=lsGet(AR_KEY,null);return o&&typeof o==='object'&&!Array.isArray(o)?o:{}}
+function arCfgSet(x){lsSet(AR_KEY,Object.assign({v:1},arCfg(),x))}
+const arOn=()=>{try{return!!$('arOn').checked}catch(e){return false}}; /* o HTML já vem marcado (padrão ligado); a escolha da pessoa fica guardada */
+const arVisible=()=>{try{return document.visibilityState!=='hidden'}catch(e){return true}};
+function arQuiet(){return!!(arOn()&&AR.spd>0&&Date.now()-AR.spdT<AR_CFG.quietMs)} /* carro andando (ou andou há pouco e a velocidade sumiu): nenhuma pergunta na tela */
+const arStamp=d=>d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'-'+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds());
+function arTripsLoad(){const o=lsGet(TRIPS_KEY,null);return o&&typeof o==='object'&&Array.isArray(o.trips)?o.trips.filter(t=>t&&typeof t==='object'&&typeof t.full==='string'):[]}
+function arTripsSave(trip){let L=arTripsLoad().filter(t=>t.id!==trip.id);L.push(trip);L=L.slice(-AR_CFG.tripsMax);
+ const size=a=>a.reduce((n,t)=>n+t.full.length+400,0);while(L.length>1&&size(L)>AR_CFG.tripsMaxChars)L.shift();
+ for(;;){let str;try{str=JSON.stringify({v:1,trips:L})}catch(e){return false}
+  if(lsPut(TRIPS_KEY,str,L.length>1))return true;if(L.length>1){L.shift();continue}return false}} /* cota cheia: descarta a viagem mais velha e tenta de novo */
+function arStats(R){const st={},r=(x,d)=>+x.toFixed(d);
+ for(const[n,k,d,u]of CLD_ST){const a=R.map(x=>x[k]).filter(v=>typeof v==='number'&&Number.isFinite(v));if(a.length)st[n]={min:r(Math.min(...a),d),med:r(med(a),d),max:r(Math.max(...a),d),n:a.length,unidade:u}}return st}
+function arPaint(){try{
+ const on=arOn(),rec=on&&AR.rec&&logging,q=arQuiet();
+ $('arBanner').hidden=!(rec||AR.fin);
+ $('arBannerTxt').textContent=AR.fin?'Fim da viagem: lendo e salvando…':'\u25CF Gravando automaticamente';
+ $('arBannerSub').textContent=AR.fin?'Só leitura, não apaga nada. Não precisa tocar.':'Não precisa tocar em nada. Para sozinho quando o motor desligar.'+(AR.hid?' Deixe o app na tela.':'');
+ try{document.body?.classList?.toggle('ar-on',!$('arBanner').hidden)}catch(e){}
+ $('bArConn').hidden=!(on&&!T&&!obdInit&&AR.perm===false&&!q);
+ $('arHidden').hidden=!(AR.hid&&(rec||AR.fin||AR.doneShow));
+ $('arDone').hidden=!(AR.doneP&&AR.doneShow&&!q);
+ $('arSt').textContent=!on?'Desligada. Ligue para o app conectar e gravar sozinho (deixe o app aberto na tela).'
+  :rec?'Gravando a viagem sozinho ('+(rows.length-AR.r0)+' leituras). Não precisa tocar em nada.'
+  :T&&proto?'Conectado. Começa a gravar sozinho quando o motor pegar.'
+  :AR.why||(AR.perm===false?'Toque em Conectar uma vez. Depois o app conecta e grava sozinho.':'Procurando o adaptador a cada 15 s. Deixe o app aberto na tela.');
+}catch(e){}}
+function arTripsRender(){try{const L=arTripsLoad();$('arTrips').innerHTML=L.length?L.slice().reverse().map(t=>'<div style="padding:6px 0;border-top:1px solid var(--ln)"><b>'+escH(fmtDT(t.t0))+'</b> · '+escH(String(Math.round((t.t1-t.t0)/60000)))+' min · '+escH(String(t.n))+' leituras · códigos: '+escH((t.codes||[]).join(', ')||'nenhum')+(t.demo?' · demonstração':'')+' <button class="lnk" data-trip="'+escH(t.id)+'">enviar</button></div>').join(''):'Nenhuma viagem salva ainda.'}catch(e){}}
+function arTripPkg(t){const full=t.full,txt=full.split('\n\n=== JSON')[0];return{full,txt,shortTxt:(txt.length>CLD_MAX?txt.slice(0,CLD_MAX)+'\n[…resumo cortado]':txt)+'\n[JSON completo omitido: use "Copiar texto" no app para mandar tudo]',name:t.name}}
+async function arSend(P){if(!P)return;cldLast=P;try{$('cldTxt').value=P.full;$('cldBox').hidden=false}catch(e){}cldMsg('Abrindo o compartilhar…');const r=await cldShare(P);P.res=r;return r}
+/* --- conexão sozinha --- */
+async function arPerm(){const out=[],last=arCfg().last==='ble'?'ble':'serial',N=globalThis.navigator||{};
+ try{if(N.serial&&typeof N.serial.getPorts==='function'){const ps=await N.serial.getPorts();if(ps&&ps.length)out.push({k:'serial',x:ps[0]})}}catch(e){}
+ try{if(N.bluetooth&&typeof N.bluetooth.getDevices==='function'){const ds=await N.bluetooth.getDevices();const d=(ds||[]).find(d=>d&&!/^J3-OLEO/i.test(String(d.name||'')));if(d)out.push({k:'ble',x:d})}}catch(e){} /* o módulo de óleo não é adaptador OBD */
+ return out.sort((a,b)=>(b.k===last)-(a.k===last))}
+async function arDrop(){try{$('protoAsk').hidden=true}catch(e){}if(!T)return;const was=obdInit;obdInit=true;try{await sessionClose(false)}catch(e){}obdInit=was;
+ batTimer(false);try{adsFlush()}catch(e){}linkStop();LINK.on=false;try{await T.close()}catch(e){}T=null;enable(false);status('Desconectado');try{renderSafe()}catch(e){}}
+async function arConnect(){
+ if(!arOn()||T||obdInit||AR.busy||AR.fin||logging||AUTO.run||CK.run||bat||!arVisible())return false;
+ AR.busy=true;AR.lastTry=Date.now();try{
+  const P=await arPerm();AR.perm=P.length>0;
+  if(!P.length){AR.why='';return false}
+  if(!protoLoad()){AR.perm=false;AR.why='Primeira conexão com este adaptador: toque em Conectar (motor desligado, chave ligada). Depois o app conecta sozinho.';return false} /* primeira vez: escada completa e talvez a busca automática, só com a pessoa olhando */
+  const c=P[0];AR.why='Conectando sozinho no adaptador…';arPaint();
+  await start(c.k==='serial'?new SerialT(c.x):new BleT(c.x));
+  if(T&&proto&&!obdInit){arCfgSet({last:c.k});AR.why='';addEvent('Gravação automática: adaptador conectado sozinho ('+(c.k==='serial'?'Bluetooth clássico':'BLE')+')');return true}
+  await arDrop();AR.why='O adaptador ou o carro não respondeu. Nova tentativa sozinha em 15 s (chave ligada?).';return false
+ }catch(e){AR.why='Conexão automática falhou: '+e.message+'. Nova tentativa em 15 s.';try{await arDrop()}catch(x){}return false}
+ finally{AR.busy=false;arPaint()}}
+/* --- motor ligado: começa a gravar --- */
+async function arPoll(){if(AR.poll)return;AR.poll=true;AR.lastPoll=Date.now();try{
+ const rpm=await rpmNow();if(rpm==null){AR.pollFail++;AR.n=0;return}AR.pollFail=0;
+ try{const b=await pid('0D');if(b&&b.length){AR.spd=b[0];AR.spdT=Date.now()}}catch(e){}
+ AR.n=rpm>AR_CFG.rpmOn?AR.n+1:0;
+ if(AR.n>=AR_CFG.rpmN&&arOn()&&!logging&&!AR.rec&&!AR.fin)await arStart();
+ }catch(e){}finally{AR.poll=false}}
+async function arStart(){if(bat||CK.run||AUTO.run||BUS.halt)return;
+ AR.rec=true;AR.t0=Date.now();AR.r0=rows.length;AR.offSince=0;AR.n=0;AR.doneShow=false;AR.hid=!arVisible();
+ addEvent('Gravação automática: motor ligado, gravação começou sozinha');
+ try{await $('bLog').onclick()}catch(e){}
+ if(!logging){AR.rec=false;addEvent('Gravação automática: não consegui começar a gravar');}arPaint()}
+/* --- motor desligado: fecha a viagem --- */
+function arOffNow(){const r=rows[rows.length-1],now=Date.now();
+ if(!T)return true; /* adaptador sumiu (sem energia no conector) */
+ if(!r||r.t<AR.t0||now-r.t>6000)return false;
+ const rpm=r['0C'],v=r.V,spd=r['0D'],noResp=r.COMM===0||rpm==null;
+ return((rpm===0||noResp)&&v!=null&&v<13.0)||(spd===0&&rpm===0)}
+async function arFinish(why){if(AR.fin)return;AR.fin=true;const wasLog=logging,t1=Date.now();arPaint();
+ let note='';
+ try{
+  if(wasLog)stopLog();
+  for(let i=0;i<200&&looping;i++)await new Promise(r=>setTimeout(r,50)); /* espera o último pedido da gravação terminar */
+  const last=rows[rows.length-1],alive=!!(last&&last.COMM===1&&t1-last.t<8000);
+  if(T&&!obdInit&&!BUS.halt&&wasLog&&alive){
+   try{await readDtcs();note='códigos (03/07/0A) lidos'}catch(e){note='códigos: '+e.message}
+   try{if(!(ADP.cls==='limitado'&&ADP.fail06)){const m=await readMode06();if(ADP.cls==='limitado'&&m&&!m.any)ADP.fail06=true;note+=', modo 06 lido'}}catch(e){note+=', modo 06: '+e.message}
+   try{await sessionClose(false)}catch(e){}
+  }else note=BUS.halt?'leitura suspensa por erros de comunicação: códigos não lidos no fim':!wasLog?'gravação parada antes do fim automático: códigos não lidos no fim':'a central não respondeu no fim (chave desligada?): códigos e modo 06 não lidos';
+  try{renderHealth();renderVe();renderFix();renderSafe()}catch(e){}
+  const R=rows.filter(r=>r.t>=AR.t0&&r.t<=t1+1000),d1=new Date(t1),ts=arStamp(d1);
+  const D=cldData(),sp=R.map(r=>r['0D']).filter(v=>typeof v==='number');
+  D.viagem={automatica:true,inicio:cldIso(AR.t0),fim:cldIso(t1),duracao_min:+((t1-AR.t0)/60000).toFixed(1),leituras:R.length,motivo_fim:why,leitura_final:note,velocidade_max:sp.length?Math.max(...sp):null,estatisticas:arStats(R),app_fora_da_tela:!!AR.hid};
+  const vt=['','VIAGEM (gravação automática)','Início: '+fmtDT(AR.t0)+' · fim: '+fmtDT(t1)+' · '+D.viagem.duracao_min+' min · '+R.length+' leituras','Fim: '+why+' · '+note];
+  for(const[n,s]of Object.entries(D.viagem.estatisticas))vt.push(' '+n+': '+s.min+' / '+s.med+' / '+s.max+' '+s.unidade+' (mín/mediana/máx, '+s.n+')');
+  const txt=cldText(D)+'\n'+vt.join('\n'),json=JSON.stringify(D,null,1);let full=txt+'\n\n=== JSON (mesmos dados) ===\n'+json+'\n';
+  if(full.length>AR_CFG.tripMaxChars)full=txt.slice(0,AR_CFG.tripMaxChars)+'\n[JSON omitido: grande demais para guardar no celular]\n';
+  const P={D,txt,json,full,shortTxt:(txt.length>CLD_MAX?txt.slice(0,CLD_MAX)+'\n[…resumo cortado]':txt)+'\n[JSON completo omitido: use "Copiar texto" no app para mandar tudo]',name:'j3diag-viagem-'+ts+'.txt',ts};
+  const codes=[...new Set([...(lastDtc.stored||[]),...(lastDtc.pending||[]),...(lastDtc.perm||[])])];
+  const saved=arTripsSave({id:ts,t0:AR.t0,t1,why,n:R.length,codes,demo:!!demo,name:P.name,full});
+  addEvent('Gravação automática: viagem fechada ('+why+'), '+R.length+' leituras; pacote '+(saved?'salvo no celular':'NÃO coube no celular')+'; '+note);
+  let up=false;try{if(RMT&&RMT.status().on)up=!!RMT.uploadTrip(ts,D)}catch(e){}
+  if(up)addEvent('Modo remoto — pacote da viagem enviado (results/trip-'+ts+'.json)');
+  AR.doneP=P;AR.doneShow=true;
+  $('arDoneT').textContent='Viagem salva'+(demo?' (demonstração)':'');
+  $('arDoneSub').textContent=fmtDT(AR.t0)+' → '+fmtDT(t1)+' · '+R.length+' leituras · códigos: '+(codes.join(', ')||'nenhum')+' · '+note+(up?' · já enviado ao modo remoto':'')+'. Toque abaixo para mandar ao Claude.';
+  arTripsRender();
+ }catch(e){logc('gravação automática: '+e.message)}
+ finally{AR.rec=false;AR.fin=false;AR.n=0;AR.offSince=0;arPaint()}}
+/* --- relógio da gravação automática (1 s) --- */
+async function arTick(){try{
+ const now=Date.now(),r=rows[rows.length-1];
+ if(r&&r['0D']!=null&&r.t>=AR.spdT){AR.spd=r['0D'];AR.spdT=r.t}
+ if(BUS.defer&&BUS.ask&&!arQuiet()){BUS.defer=false;$('busBox').hidden=false} /* pergunta adiada: carro parado */
+ if(!arOn()){if(AR.rec&&!AR.fin)AR.rec=false;arPaint();return} /* desligou no meio: a gravação continua como manual */
+ if(AR.rec&&!AR.fin){
+  if(!logging){await arFinish(BUS.halt?'erros de comunicação na linha':'gravação parada');return}
+  if(arOffNow()){if(!AR.offSince)AR.offSince=now;if(now-AR.offSince>=AR_CFG.offMs)await arFinish('motor desligado por '+Math.round((now-AR.offSince)/1000)+' s')}else AR.offSince=0}
+ else if(!AR.fin&&!AR.busy){
+  if(!T&&!obdInit&&arVisible()&&(!AR.lastTry||now-AR.lastTry>=AR_CFG.retryMs))arConnect();
+  else if(T&&proto&&!obdInit&&!logging&&!CK.run&&!AUTO.run&&!bat&&!BUS.halt&&arVisible()&&!AR.poll){
+   const gap=AR.pollFail>=3?AR_CFG.pollSlowMs:AR_CFG.pollMs;if(now-AR.lastPoll>=gap)arPoll()}}
+ arPaint()}catch(e){}}
+function arVis(){const vis=arVisible();
+ if(!vis&&(AR.rec||logging)){if(!AR.hid)addEvent('Gravação: o app saiu da tela. Deixe o app na tela durante a viagem.');AR.hid=true}
+ if(vis&&logging){(async()=>{try{if(!wake||wake.released)wake=await navigator.wakeLock?.request('screen')}catch(e){}})()} /* o Android solta a tela ligada quando o app sai da frente: pede de novo */
+ arPaint()}
+$('arOn').onchange=()=>{arCfgSet({on:arOn()});AR.lastTry=0;AR.why='';addEvent('Gravação automática '+(arOn()?'ligada':'desligada'));arPaint()};
+$('bArConn').onclick=async()=>{const k=arCfg().last==='ble'?'ble':'serial';$('bArConn').disabled=true;try{await start(k);if(T&&proto){arCfgSet({last:k});AR.perm=true;AR.why=''}}finally{$('bArConn').disabled=false;arPaint()}};
+$('bArSend').onclick=()=>arSend(AR.doneP);
+try{$('arTrips').onclick=ev=>{const id=ev.target?.getAttribute?.('data-trip');if(!id)return;const t=arTripsLoad().find(x=>x.id===id);if(t)arSend(arTripPkg(t))}}catch(e){}
+try{const c=arCfg();if(typeof c.on==='boolean')$('arOn').checked=c.on}catch(e){}
+try{document.addEventListener?.('visibilitychange',arVis)}catch(e){}
+AR.timer=setInterval(arTick,AR_CFG.tickMs);
+try{arTripsRender();arPaint()}catch(e){}
+setTimeout(()=>{if(arOn())arConnect()},0); /* ao abrir: conecta sozinho se já houver adaptador permitido */
+
 /* ---------- MODO REMOTO (Claude): liga o módulo J3Remote (o script do módulo, antes deste) às funções do app ----------
  * Revisado contra v0.9.3-beta (escada de conexão: start() deixa obdInit=true até terminar; proto só fica preenchido se o carro respondeu).
  * Nenhum gancho manda texto livre ao adaptador: só pid('XX') com XX já validado (2 dígitos hex) e as funções de leitura do app.
